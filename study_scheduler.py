@@ -159,8 +159,10 @@ def build_schedule(tasks, hours_per_day, horizon, today=None, prefer_weekends=Tr
     rows = list(merged.values())
     for day in dates:
         if not any(r["Дата"] == day for r in rows):
+            blocked = day in blocked_dates
             rows.append({"Дата": day, "День": WEEKDAYS[day.weekday()],
-                         "Статус": "🌿 Отдых", "Задание": "Свободный день",
+                         "Статус": "⛔ Недоступен" if blocked else "🌿 Отдых",
+                         "Задание": "Нет занятий (занятой день)" if blocked else "Свободный день",
                          "Предмет": "", "Часов": 0., "Дедлайн": ""})
     rows.sort(key=lambda r: (r["Дата"], 0 if r["Статус"] == "📚 Изучение" else 1))
     unplanned = [t["name"] for t in ordered if remaining[t["id"]] > .001]
@@ -207,7 +209,8 @@ def export_excel(df):
                 day_index += 1
                 last_day = current_day
             status = row[2].value
-            bg = ("DDF4E4" if status == "🌿 Отдых" else
+            bg = ("F7DDE0" if status == "⛔ Недоступен" else
+                  "DDF4E4" if status == "🌿 Отдых" else
                   "FFF0C8" if status == "🔁 Повторение" else
                   ("EAF1FA" if day_index % 2 == 0 else "FFFFFF"))
             for cell in row:
