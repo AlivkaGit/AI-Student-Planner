@@ -85,7 +85,10 @@ def parse_hours(message):
     units = r"(?:минут\w*|мин\.?|час\w*|ч\.?)"
     matches = list(re.finditer(r"(?<!\w)(" + number + r")\s*(" + units + r")", s))
     if not matches:
-        return None
+        matches = list(re.finditer(r"(?<!\\w)(минут\\w*|мин\\.?|час\\w*|ч\\.?)\\s*(" + number + r")", s))
+        if not matches:
+            return None
+        return sum((float(m.group(2).replace(",", ".")) if m.group(2)[0].isdigit() else float(NUMBERS[m.group(2)])) / (60 if m.group(1).startswith("мин") else 1) for m in matches)
     total = 0.0
     for match in matches:
         raw, unit = match.groups()
