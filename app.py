@@ -137,6 +137,9 @@ if "_browser_loaded" not in st.session_state:
             st.session_state[key] = value
     if isinstance(st.session_state.get('arunaz_limits'), dict):
         st.session_state.arunaz_limits = {str(k): float(v) for k,v in st.session_state.arunaz_limits.items()}
+    saved_messages = stored.get("arunaz_messages")
+    if isinstance(saved_messages, list):
+        st.session_state.arunaz_messages = [m for m in saved_messages[-80:] if isinstance(m, dict) and m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str)]
     st.session_state._browser_loaded = True
     st.rerun()
 
@@ -151,9 +154,9 @@ def browser_payload():
         if key in st.session_state:
             value = st.session_state[key]
             payload[key] = value.isoformat() if isinstance(value, date) else value
+    if isinstance(st.session_state.get("arunaz_messages"), list):
+        payload["arunaz_messages"] = st.session_state.arunaz_messages[-80:]
     return payload
-
-browser_storage(mode="write", data=browser_payload(), key="planner_storage", default=None)
 
 def days_left(t): return (date.fromisoformat(t['deadline'])-date.today()).days
 
@@ -580,3 +583,7 @@ elif page=='🗓️ Расписание':
     else:
         st.info('Добавь задания для создания расписания.')
     st.caption('Расписание создаёт алгоритм с учётом дедлайнов и отдыха; Random Forest отдельно оценивает приоритеты задач.')
+
+
+# Persist the final state after all page actions, not the state from before them.
+browser_storage(mode="write", data=browser_payload(), key="planner_storage", default=None)
