@@ -2,6 +2,7 @@ import json
 import random
 from datetime import date, timedelta
 from pathlib import Path
+import streamlit.components.v1 as components
 import numpy as np
 import pandas as pd
 import streamlit as st
@@ -103,17 +104,48 @@ def week_view(df, view_key):
         cards.append('<div class="week-day"><b>'+d.strftime('%d.%m')+'</b>'+''.join(items)+'</div>')
     st.markdown('<div class="week-grid">'+''.join(cards)+'</div>',unsafe_allow_html=True)
 
-def load():
-    if not DATA.exists(): return []
-    try:
-        value=json.loads(DATA.read_text(encoding='utf-8'))
-        return value if isinstance(value,list) else []
-    except (OSError,ValueError): return []
+# Each browser keeps its own private planner state. Never load shared tasks.json.
+browser_storage = components.declare_component(
+    "planner_browser_storage", path=str(Path(__file__).with_name("browser_storage"))
+)
+PREF_KEYS = ("plan_hours", "plan_auto_horizon", "plan_horizon", "plan_start",
+             "plan_end", "plan_weekends")
+if "_browser_loaded" not in st.session_state:
+    result = browser_storage(mode="read", key="planner_storage", default=None)
+    if result is None:
+        st.stop()
+    if result.get("kind") == "error":
+        st.error("Не удалось прочитать данные браузера: " + result.get("message", ""))
+        st.stop()
+    stored = result.get("data") or {}
+    st.session_state.tasks = stored.get("tasks", []) if isinstance(stored.get("tasks", []), list) else []
+    st.session_state.blocked_days = [
+        date.fromisoformat(x) for x in stored.get("blocked_days", [])
+        if isinstance(x, str)
+    ]
+    for key in PREF_KEYS:
+        if key in stored:
+            value = stored[key]
+            if key in ("plan_start", "plan_end") and isinstance(value, str):
+                value = date.fromisoformat(value)
+            st.session_state[key] = value
+    st.session_state._browser_loaded = True
+    st.rerun()
 
 def save():
-    DATA.write_text(json.dumps(st.session_state.tasks,ensure_ascii=False,indent=2),encoding='utf-8')
+    # A rerun flushes the updated session state to browser storage.
+    pass
 
-if 'tasks' not in st.session_state: st.session_state.tasks=load()
+def browser_payload():
+    payload = {"tasks": st.session_state.tasks,
+               "blocked_days": [d.isoformat() for d in st.session_state.get("blocked_days", [])]}
+    for key in PREF_KEYS:
+        if key in st.session_state:
+            value = st.session_state[key]
+            payload[key] = value.isoformat() if isinstance(value, date) else value
+    return payload
+
+browser_storage(mode="write", data=browser_payload(), key="planner_storage", default=None)
 
 def days_left(t): return (date.fromisoformat(t['deadline'])-date.today()).days
 
@@ -294,23 +326,23 @@ elif page=='🧠 AI-анализ':
 elif page=='🗓️ Расписание':
     st.title('🗓️ Расписание')
     tasks=ranked()
-    per_day=st.slider('⏱️ Часов в день',1,12,3)
-    auto_horizon=st.checkbox('📅 До последнего дедлайна',value=True)
+    per_day=st.slider('⏱️ Часов в день',1,12,3,key='plan_hours')
+    auto_horizon=st.checkbox('📅 До последнего дедлайна',value=True,key='plan_auto_horizon')
     if auto_horizon and tasks:
         last_deadline=max(date.fromisoformat(t['deadline']) for t in tasks)
         horizon=max(1,min(365,(last_deadline-date.today()).days+1))
     else:
-        horizon=st.slider('📆 Дней в плане',1,365,14)
+        horizon=st.slider('📆 Дней в плане',1,365,14,key='plan_horizon')
     default_end=date.today()+timedelta(days=horizon-1)
     if 'blocked_days' not in st.session_state:
         st.session_state.blocked_days=[]
     with st.expander('⚙️ Даты и выходные',expanded=False):
         c1,c2=st.columns(2)
         with c1:
-            start_date=st.date_input('С',value=date.today(),min_value=date.today())
+            start_date=st.date_input('С',value=date.today(),min_value=date.today(),key='plan_start')
         with c2:
-            end_date=st.date_input('По',value=max(start_date,default_end),min_value=start_date)
-        prefer_weekends=st.checkbox('🌿 Отдыхать по выходным',value=True)
+            end_date=st.date_input('По',value=max(start_date,default_end),min_value=start_date,key='plan_end')
+        prefer_weekends=st.checkbox('🌿 Отдыхать по выходным',value=True,key='plan_weekends')
     with st.expander('⛔ Недоступные дни',expanded=False):
         def add_blocked_day():
             chosen=st.session_state.get('blocked_choice')
