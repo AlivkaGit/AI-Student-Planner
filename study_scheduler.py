@@ -17,14 +17,18 @@ def _add(rows, day, status, task, hours, title=None):
                  "Часов": round(hours, 3), "Дедлайн": str(task["deadline"])})
 
 def build_schedule(tasks, hours_per_day, horizon, today=None, prefer_weekends=True,
-                   allow_overload=False, return_details=False):
+                   allow_overload=False, return_details=False, start_date=None, end_date=None, blocked_dates=None):
     """Build a best-effort schedule. Never exceed stated hours unless explicitly allowed.
 
     Task hours represent primary study, not reviews. Extra review time is reserved
     separately and may be omitted when deadlines or capacity make it impossible.
     """
     today = today or date.today()
-    dates = [today + timedelta(days=i) for i in range(horizon)]
+    start_date = max(today, start_date or today)
+    end_date = min(today + timedelta(days=horizon-1), end_date or today + timedelta(days=horizon-1))
+    blocked_dates = set(blocked_dates or [])
+    dates = [start_date + timedelta(days=i) for i in range(max(0, (end_date-start_date).days+1))]
+    workable = [d for d in dates if d not in blocked_dates]
     normal_limit = float(hours_per_day)
     if normal_limit <= 0 or horizon < 1:
         raise ValueError("Период и дневной лимит должны быть положительными")
@@ -35,14 +39,14 @@ def build_schedule(tasks, hours_per_day, horizon, today=None, prefer_weekends=Tr
     remaining = {t["id"]: float(t["hours"]) for t in ordered}
     warnings = []
     recommendations = []
-    latest = dates[-1]
+    latest = dates[-1] if dates else start_date
     # Detect shortfalls in the cumulative workload due by each deadline.
     for deadline in sorted({_deadline(t) for t in ordered if _deadline(t) >= today}):
         due = [t for t in ordered if _deadline(t) <= deadline]
-        available_days = min((deadline - today).days + 1, horizon)
+        available_days = sum(d <= deadline for d in workable)
         required = sum(float(t["hours"]) for t in due)
         if required > normal_limit * available_days + 1e-6:
-            needed = required / available_days
+            needed = required / max(1, available_days)
             recommendations.append(
                 f"До {deadline.isoformat()} нужно {required:g} ч изучения за {available_days} дн. "
                 f"При лимите {normal_limit:g} ч/день это не помещается. "
@@ -54,7 +58,7 @@ def build_schedule(tasks, hours_per_day, horizon, today=None, prefer_weekends=Tr
     if allow_overload:
         needed = max([normal_limit] + [
             sum(float(t["hours"]) for t in ordered if _deadline(t) <= deadline) /
-            min((deadline - today).days + 1, horizon)
+            max(1, sum(d <= deadline for d in workable))
             for deadline in {_deadline(t) for t in ordered if _deadline(t) >= today}
         ])
         daily_limit = min(10.0, max(normal_limit, math.ceil(needed * 1.35 * 2) / 2))
@@ -66,22 +70,22 @@ def build_schedule(tasks, hours_per_day, horizon, today=None, prefer_weekends=Tr
     rows = []
     # Work in chronological order. Difficult subjects get earlier starts,
     # but the cumulative demand of near deadlines controls urgency.
-    for day in dates:
+    for day in workable:
         available = daily_limit
         # Avoid using the entire limit when there is enough slack.
         active = [t for t in ordered if remaining[t["id"]] > 0.001 and _deadline(t) >= day]
         if not active:
             continue
         total_due = sum(remaining[t["id"]] for t in active)
-        days_to_last = max(1, (min(latest, max(_deadline(t) for t in active)) - day).days + 1)
+        days_to_last = max(1, sum(day <= d <= min(latest, max(_deadline(t) for t in active)) for d in workable))
         average = total_due / days_to_last
         imminent = any(_deadline(t) <= day + timedelta(days=3) for t in active)
         weekend = day.weekday() >= 5
         if weekend and prefer_weekends and not imminent and average < daily_limit * .8:
             continue
         # Leave some slack on comfortable days, but use full capacity when necessary.
-        budget = min(available, max(average * 1.4, daily_limit * .45))
-        if imminent or average >= daily_limit * .8:
+        budget = min(available, max(average * 1.15, min(normal_limit, 1.5)))
+        if average >= daily_limit * .85:
             budget = available
         # Schedule tasks with deadline pressure and difficulty, and allow multiple
         # subjects per day. Keep study sessions under two hours per subject.
@@ -99,7 +103,7 @@ def build_schedule(tasks, hours_per_day, horizon, today=None, prefer_weekends=Tr
                         - (0.7 if t["id"] in visited else 0)
                         - max(0, days_left - 3) * .03)
             task = max(options, key=urgency)
-            chunk = min(remaining[task["id"]], budget, 2.0)
+            chunk = min(remaining[task["id"]], budget)
             if chunk < .04:
                 break
             _add(rows, day, "📚 Изучение", task, chunk)
@@ -129,6 +133,7 @@ def build_schedule(tasks, hours_per_day, horizon, today=None, prefer_weekends=Tr
             duration = REVIEW_MINUTES[difficulty] / 60
             # Review must not displace primary work or exceed capacity.
             choices = [d for d in dates if first < d <= deadline
+                       and d not in blocked_dates
                        and abs((d-target).days) <= 2
                        and used[d] + duration <= daily_limit + 1e-8]
             if not choices:
@@ -143,6 +148,15 @@ def build_schedule(tasks, hours_per_day, horizon, today=None, prefer_weekends=Tr
             _add(rows, chosen, "🔁 Повторение", task, duration,
                  "Повторение: " + task["name"])
             used[chosen] += duration
+    # Merge multiple study sessions of the same subject on one day.
+    merged = {}
+    for row in rows:
+        key = (row["Дата"], row["Статус"], row["Задание"], row["Предмет"])
+        if key in merged:
+            merged[key]["Часов"] = round(merged[key]["Часов"] + row["Часов"], 3)
+        else:
+            merged[key] = row.copy()
+    rows = list(merged.values())
     for day in dates:
         if not any(r["Дата"] == day for r in rows):
             rows.append({"Дата": day, "День": WEEKDAYS[day.weekday()],
@@ -150,6 +164,8 @@ def build_schedule(tasks, hours_per_day, horizon, today=None, prefer_weekends=Tr
                          "Предмет": "", "Часов": 0., "Дедлайн": ""})
     rows.sort(key=lambda r: (r["Дата"], 0 if r["Статус"] == "📚 Изучение" else 1))
     unplanned = [t["name"] for t in ordered if remaining[t["id"]] > .001]
+    if not workable and ordered:
+        warnings.append("В выбранном периоде нет доступных дней для занятий.")
     if unplanned:
         warnings.append("Не удалось разместить все часы изучения: " + ", ".join(unplanned))
     details = {"warnings": warnings, "recommendations": recommendations,
