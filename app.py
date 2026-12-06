@@ -142,29 +142,35 @@ elif page=='🗓️ Расписание':
     else:
         horizon=st.slider('На сколько дней составить план?',1,365,14)
     prefer_weekends=st.checkbox('🌿 По возможности отдыхать в субботу и воскресенье',value=True)
-    allow_overload=st.checkbox('⚡ Разрешить интенсивный режим при нехватке времени (до 10 ч/день)',value=False,help='Без согласия планировщик никогда не превышает выбранный лимит часов.')
     if tasks:
-        df,unplanned,details=build_schedule(tasks,per_day,horizon,prefer_weekends=prefer_weekends,allow_overload=allow_overload,return_details=True)
-        for message in details['recommendations']:
-            st.warning('⚠️ '+message)
-        for message in details['warnings']:
-            st.warning(message)
-        st.caption('План учитывает сложность, дедлайны, несколько предметов в день и интервальные повторения. При срочных сроках отдых сокращается. Лимит времени превышается только при вашем разрешении.')
-        study_days=int(df.loc[df['Часов']>0,'Дата'].nunique())
-        rest_days=horizon-study_days
-        c1,c2,c3=st.columns(3)
-        c1.metric('Учебных дней',study_days)
-        c2.metric('Дней отдыха',rest_days)
-        c3.metric('Запланировано часов',f"{df['Часов'].sum():.1f}")
-        st.dataframe(df,use_container_width=True,hide_index=True)
-        chart=df.groupby('Дата',as_index=False)['Часов'].sum()
-        st.bar_chart(chart.set_index('Дата'))
-        st.download_button('📥 Скачать расписание',export_excel(df),
-                           file_name='study_plan.xlsx',
-                           mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                           type='primary')
-        if unplanned:
-            st.error(f"Осталось нераспределёнными {details['unplanned_hours']:g} ч основного изучения. План частичный; увеличь доступные часы, период или пересмотри дедлайны.")
+        regular, regular_missing, regular_info = build_schedule(
+            tasks, per_day, horizon, prefer_weekends=prefer_weekends,
+            allow_overload=False, return_details=True)
+        smart, smart_missing, smart_info = build_schedule(
+            tasks, per_day, horizon, prefer_weekends=prefer_weekends,
+            allow_overload=True, return_details=True)
+        st.caption('Два варианта: по вашему лимиту и оптимизированный с возможным увеличением нагрузки. Оба можно скачать отдельно.')
+        tab1, tab2 = st.tabs(['👤 Мой режим', '🧠 Оптимизированный план'])
+        for tab, df, missing, details, name, filename in [
+            (tab1, regular, regular_missing, regular_info, 'Мой режим', 'study_plan_my_limit.xlsx'),
+            (tab2, smart, smart_missing, smart_info, 'Оптимизированный план', 'study_plan_optimized.xlsx')
+        ]:
+            with tab:
+                st.subheader(name)
+                st.metric('Максимум часов в день', f"{details['daily_limit']:g} ч")
+                st.metric('Всего запланировано', f"{df['Часов'].sum():.1f} ч")
+                if details['daily_limit'] > per_day:
+                    st.warning(f"Оптимизированный вариант увеличивает дневной лимит с {per_day:g} до {details['daily_limit']:g} ч. Это рекомендация, а не обязательство.")
+                for message in details['warnings']:
+                    st.warning(message)
+                if missing:
+                    st.error(f"Не распределено {details['unplanned_hours']:g} ч основного изучения. Этот вариант частичный.")
+                st.dataframe(df, use_container_width=True, hide_index=True)
+                st.bar_chart(df.groupby('Дата')['Часов'].sum())
+                st.download_button(f'📥 Скачать: {name}', export_excel(df),
+                    file_name=filename,
+                    mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    key=filename, type='primary')
     else:
         st.info('Добавь задания для создания расписания.')
     st.caption('Расписание создаёт алгоритм с учётом дедлайнов и отдыха; Random Forest отдельно оценивает приоритеты задач.')
