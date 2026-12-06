@@ -1,94 +1,161 @@
-"""Deadline-aware study scheduling with optional rest days."""
+"""Deadline-aware learning plan: study, practice, spaced reviews and rest."""
 from datetime import date, timedelta
 from io import BytesIO
+import math
 import pandas as pd
 
-def build_schedule(tasks, hours_per_day, horizon, today=None, prefer_weekends=True):
+WEEKDAYS = ["Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"]
+REVIEW_MINUTES = {1: 10, 2: 15, 3: 20, 4: 30, 5: 45}
+COLUMNS = ["Дата", "День", "Статус", "Задание", "Предмет", "Часов", "Дедлайн"]
+
+def _deadline(task):
+    return date.fromisoformat(str(task["deadline"]))
+
+def _add(rows, day, status, task, hours, title=None):
+    rows.append({"Дата": day, "День": WEEKDAYS[day.weekday()], "Статус": status,
+                 "Задание": title or task["name"], "Предмет": task["subject"],
+                 "Часов": round(hours, 3), "Дедлайн": str(task["deadline"])})
+
+def build_schedule(tasks, hours_per_day, horizon, today=None, prefer_weekends=True,
+                   allow_overload=False, return_details=False):
+    """Build a best-effort schedule. Never exceed stated hours unless explicitly allowed.
+
+    Task hours represent primary study, not reviews. Extra review time is reserved
+    separately and may be omitted when deadlines or capacity make it impossible.
+    """
     today = today or date.today()
     dates = [today + timedelta(days=i) for i in range(horizon)]
-    capacity = {d: float(hours_per_day) for d in dates}
-    assigned = {d: [] for d in dates}
-    remaining = {t["id"]: float(t["hours"]) for t in tasks}
-    # Schedule the earliest deadlines first; priority is used for ties.
-    ordered = sorted(tasks, key=lambda t: (t["deadline"], -int(t.get("difficulty", 3))))
-    for task in ordered:
-        deadline = date.fromisoformat(task["deadline"])
-        eligible = [d for d in dates if d <= deadline and capacity[d] >= 0.25]
-        if deadline < today:
-            eligible = [d for d in dates if capacity[d] >= 0.25]
-        if not eligible:
+    normal_limit = float(hours_per_day)
+    if normal_limit <= 0 or horizon < 1:
+        raise ValueError("Период и дневной лимит должны быть положительными")
+    valid = [dict(t) for t in tasks if float(t.get("hours", 0)) > 0]
+    for t in valid:
+        t["difficulty"] = max(1, min(5, int(t.get("difficulty", 3))))
+    ordered = sorted(valid, key=lambda t: (_deadline(t), -t["difficulty"], -float(t["hours"])))
+    remaining = {t["id"]: float(t["hours"]) for t in ordered}
+    warnings = []
+    recommendations = []
+    latest = dates[-1]
+    # Detect shortfalls in the cumulative workload due by each deadline.
+    for deadline in sorted({_deadline(t) for t in ordered if _deadline(t) >= today}):
+        due = [t for t in ordered if _deadline(t) <= deadline]
+        available_days = min((deadline - today).days + 1, horizon)
+        required = sum(float(t["hours"]) for t in due)
+        if required > normal_limit * available_days + 1e-6:
+            needed = required / available_days
+            recommendations.append(
+                f"До {deadline.isoformat()} нужно {required:g} ч изучения за {available_days} дн. "
+                f"При лимите {normal_limit:g} ч/день это не помещается. "
+                f"Минимум {needed:.1f} ч/день без повторений; "
+                "можно разрешить интенсивный режим, перенести дедлайн или уменьшить объём.")
+    if any(_deadline(t) < today for t in ordered):
+        warnings.append("Есть просроченные задания: для них невозможно выполнить исходный дедлайн.")
+    # Overload is a conscious choice and is capped to avoid absurd schedules.
+    if allow_overload:
+        needed = max([normal_limit] + [
+            sum(float(t["hours"]) for t in ordered if _deadline(t) <= deadline) /
+            min((deadline - today).days + 1, horizon)
+            for deadline in {_deadline(t) for t in ordered if _deadline(t) >= today}
+        ])
+        daily_limit = min(10.0, max(normal_limit, math.ceil(needed * 2) / 2))
+        if daily_limit > normal_limit:
+            warnings.append(f"Интенсивный режим: лимит повышен до {daily_limit:g} ч/день по вашему выбору.")
+    else:
+        daily_limit = normal_limit
+    used = {d: 0.0 for d in dates}
+    rows = []
+    # Work in chronological order. Difficult subjects get earlier starts,
+    # but the cumulative demand of near deadlines controls urgency.
+    for day in dates:
+        available = daily_limit
+        # Avoid using the entire limit when there is enough slack.
+        active = [t for t in ordered if remaining[t["id"]] > 0.001 and _deadline(t) >= day]
+        if not active:
             continue
-        # Prefer spaced sessions and weekends off, while meeting deadlines.
-        while remaining[task["id"]] > 0.001:
-            options = [d for d in eligible if capacity[d] >= 0.25]
+        total_due = sum(remaining[t["id"]] for t in active)
+        days_to_last = max(1, (min(latest, max(_deadline(t) for t in active)) - day).days + 1)
+        average = total_due / days_to_last
+        imminent = any(_deadline(t) <= day + timedelta(days=2) for t in active)
+        weekend = day.weekday() >= 5
+        if weekend and prefer_weekends and not imminent and average < daily_limit * .8:
+            continue
+        # Leave some slack on comfortable days, but use full capacity when necessary.
+        budget = min(available, max(average * 1.4, daily_limit * .45))
+        if imminent or average >= daily_limit * .8:
+            budget = available
+        # Schedule tasks with deadline pressure and difficulty, and allow multiple
+        # subjects per day. Keep study sessions under two hours per subject.
+        visited = set()
+        while budget > .04:
+            options = [t for t in active if remaining[t["id"]] > .001]
             if not options:
                 break
-            def score(d):
-                used = float(hours_per_day) - capacity[d]
-                weekend = d.weekday() >= 5
-                # Weekend avoidance is soft: urgent work can still be placed there.
-                penalty = 2.0 if prefer_weekends and weekend else 0.0
-                return (penalty + used / max(float(hours_per_day), 0.5) * 2
-                        + len(assigned[d]) * 0.35
-                        + (0.12 if d == today else 0)
-                        + (d - today).days * 0.012)
-            chosen = min(options, key=score)
-            # Study in sessions up to 2 hours, rather than filling every day.
-            chunk = min(remaining[task["id"]], capacity[chosen], 2.0)
-            if chunk < 0.25 and remaining[task["id"]] > chunk:
-                capacity[chosen] = 0.0
-                continue
-            assigned[chosen].append((task, chunk))
-            remaining[task["id"]] -= chunk
-            capacity[chosen] -= chunk
-    # Add short spaced reviews after the final study session of each completed task.
-    # Reviews are suggestions, not proof that the student has forgotten anything.
-    reviews = {d: [] for d in dates}
-    for task in ordered:
-        if remaining[task["id"]] > 0.001:
-            continue
-        studied = [d for d in dates if any(t["id"] == task["id"] for t, _ in assigned[d])]
-        if not studied:
-            continue
-        finished = max(studied)
-        deadline = date.fromisoformat(task["deadline"])
-        # The plan may end before the deadline; do not schedule reviews beyond it.
-        final_day = min(deadline, dates[-1])
-        previous = finished
-        for gap in (3, 7, 14, 21, 30):
-            target = finished + timedelta(days=gap)
-            if target > final_day:
+            def urgency(t):
+                days_left = max(1, (_deadline(t) - day).days + 1)
+                demand = remaining[t["id"]] / days_left
+                first_study_bonus = 0.8 if t["id"] not in visited and t["difficulty"] >= 4 else 0
+                return (demand / max(daily_limit, .25) * 6
+                        + t["difficulty"] * .5 + first_study_bonus
+                        - (0.7 if t["id"] in visited else 0)
+                        - max(0, days_left - 3) * .03)
+            task = max(options, key=urgency)
+            chunk = min(remaining[task["id"]], budget, 2.0)
+            if chunk < .04:
                 break
-            candidates = [d for d in dates if previous < d <= final_day
-                          and abs((d-target).days) <= 2 and capacity[d] >= 0.25]
-            if not candidates:
+            _add(rows, day, "📚 Изучение", task, chunk)
+            remaining[task["id"]] -= chunk
+            budget -= chunk
+            used[day] += chunk
+            visited.add(task["id"])
+            active = [t for t in active if remaining[t["id"]] > .001]
+    # Schedule reviews of studied material, including unfinished long topics.
+    # The date is relative to the first actual study session, so difficult
+    # one-hour tasks still receive review opportunities before the deadline.
+    for task in ordered:
+        sessions = sorted({r["Дата"] for r in rows
+                           if r["Статус"] == "📚 Изучение" and r["Задание"] == task["name"]
+                           and r["Предмет"] == task["subject"]})
+        if not sessions:
+            continue
+        deadline = min(_deadline(task), latest)
+        first = sessions[0]
+        difficulty = task["difficulty"]
+        gaps = (1, 3, 6, 10, 15, 21) if difficulty >= 4 else (
+            (2, 6, 13, 21) if difficulty == 3 else (3, 10, 21))
+        for gap in gaps:
+            target = first + timedelta(days=gap)
+            if target > deadline:
                 continue
-            # Prefer a weekday, but a weekend review is better than no review.
-            chosen = min(candidates, key=lambda d: (
-                abs((d-target).days) * 2 + (2 if prefer_weekends and d.weekday() >= 5 else 0)
-                + (float(hours_per_day)-capacity[d]) / max(float(hours_per_day), 0.5)))
-            minutes = min(0.5 if gap >= 14 else 0.25, capacity[chosen])
-            reviews[chosen].append((task, minutes))
-            capacity[chosen] -= minutes
-            previous = chosen
-    rows = []
-    weekdays = ["Понедельник", "Вторник", "Среда", "Четверг",
-                "Пятница", "Суббота", "Воскресенье"]
-    for d in dates:
-        if not assigned[d] and not reviews[d]:
-            rows.append({"Дата": d, "День": weekdays[d.weekday()], "Статус": "🌿 Отдых",
-                         "Задание": "Свободный день", "Предмет": "", "Часов": 0.0, "Дедлайн": ""})
-        else:
-            for task, hours in assigned[d]:
-                rows.append({"Дата": d, "День": d.strftime("%A"), "Статус": "📚 Учёба",
-                             "Задание": task["name"], "Предмет": task["subject"],
-                             "Часов": round(hours, 2), "Дедлайн": task["deadline"]})
-        for task, hours in reviews[d]:
-            rows.append({"Дата": d, "День": weekdays[d.weekday()], "Статус": "🔁 Повторение",
-                         "Задание": "Повторение: " + task["name"],
-                         "Предмет": task["subject"], "Часов": round(hours, 2),
-                         "Дедлайн": task["deadline"]})
-    return pd.DataFrame(rows), [t["name"] for t in tasks if remaining[t["id"]] > 0.001]
+            duration = REVIEW_MINUTES[difficulty] / 60
+            # Review must not displace primary work or exceed capacity.
+            choices = [d for d in dates if first < d <= deadline
+                       and abs((d-target).days) <= 2
+                       and used[d] + duration <= daily_limit + 1e-8]
+            if not choices:
+                continue
+            chosen = min(choices, key=lambda d: (
+                abs((d-target).days) * 3
+                + (1.5 if prefer_weekends and d.weekday() >= 5 else 0)
+                + used[d] / daily_limit))
+            if any(r["Дата"] == chosen and r["Статус"] == "🔁 Повторение"
+                   and r["Задание"] == "Повторение: " + task["name"] for r in rows):
+                continue
+            _add(rows, chosen, "🔁 Повторение", task, duration,
+                 "Повторение: " + task["name"])
+            used[chosen] += duration
+    for day in dates:
+        if not any(r["Дата"] == day for r in rows):
+            rows.append({"Дата": day, "День": WEEKDAYS[day.weekday()],
+                         "Статус": "🌿 Отдых", "Задание": "Свободный день",
+                         "Предмет": "", "Часов": 0., "Дедлайн": ""})
+    rows.sort(key=lambda r: (r["Дата"], 0 if r["Статус"] == "📚 Изучение" else 1))
+    unplanned = [t["name"] for t in ordered if remaining[t["id"]] > .001]
+    if unplanned:
+        warnings.append("Не удалось разместить все часы изучения: " + ", ".join(unplanned))
+    details = {"warnings": warnings, "recommendations": recommendations,
+               "daily_limit": daily_limit, "unplanned_hours": round(sum(remaining.values()), 2)}
+    result = pd.DataFrame(rows, columns=COLUMNS)
+    return (result, unplanned, details) if return_details else (result, unplanned)
 
 def export_excel(df):
     from openpyxl.styles import Alignment, Font, PatternFill
@@ -100,7 +167,7 @@ def export_excel(df):
         output.to_excel(writer, sheet_name="Учебный план", index=False, startrow=2)
         ws = writer.sheets["Учебный план"]
         ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=len(output.columns))
-        title = ws.cell(1, 1, "🎓 МОЙ УЧЕБНЫЙ ПЛАН")
+        title = ws.cell(1, 1, "МОЙ УЧЕБНЫЙ ПЛАН")
         title.font = Font(size=17, bold=True, color="FFFFFF")
         title.fill = PatternFill("solid", fgColor="162440")
         title.alignment = Alignment(horizontal="center")
@@ -110,15 +177,16 @@ def export_excel(df):
             cell.fill = PatternFill("solid", fgColor="274D79")
             cell.alignment = Alignment(horizontal="center")
         for row in ws.iter_rows(min_row=4):
-            is_rest = row[2].value == "🌿 Отдых"
-            is_review = row[2].value == "🔁 Повторение"
-            bg = "DDF4E4" if is_rest else ("FFF0C8" if is_review else ("F1F5FA" if row[0].row % 2 == 0 else "FFFFFF"))
+            status = row[2].value
+            bg = ("DDF4E4" if status == "🌿 Отдых" else
+                  "FFF0C8" if status == "🔁 Повторение" else
+                  ("F1F5FA" if row[0].row % 2 == 0 else "FFFFFF"))
             for cell in row:
                 cell.fill = PatternFill("solid", fgColor=bg)
                 cell.alignment = Alignment(vertical="center", wrap_text=True)
             row[0].number_format = "DD.MM.YYYY"
             ws.row_dimensions[row[0].row].height = 25
-        for i, width in enumerate([16, 17, 16, 35, 24, 12, 18], 1):
+        for i, width in enumerate([16, 19, 19, 35, 24, 12, 18], 1):
             ws.column_dimensions[get_column_letter(i)].width = width
         ws.freeze_panes = "A4"
         ws.auto_filter.ref = f"A3:G{ws.max_row}"
