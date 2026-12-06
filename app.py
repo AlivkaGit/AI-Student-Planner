@@ -133,10 +133,16 @@ elif page=='🧠 AI-анализ':
 elif page=='🗓️ Расписание':
     st.title('🗓️ Умное расписание')
     per_day=st.slider('Максимум часов учёбы в день',1,12,3)
-    horizon=st.slider('На сколько дней составить план?',1,30,14)
+    tasks=ranked()
+    auto_horizon=st.checkbox('📅 Планировать до самого позднего дедлайна',value=True)
+    if auto_horizon and tasks:
+        last_deadline=max(date.fromisoformat(t['deadline']) for t in tasks)
+        horizon=max(1,min(365,(last_deadline-date.today()).days+1))
+        st.info(f'Расписание до {last_deadline:%d.%m.%Y} — {horizon} дн. (максимум 365 дней).')
+    else:
+        horizon=st.slider('На сколько дней составить план?',1,365,14)
     prefer_weekends=st.checkbox('🌿 По возможности отдыхать в субботу и воскресенье',value=True)
     allow_overload=st.checkbox('⚡ Разрешить интенсивный режим при нехватке времени (до 10 ч/день)',value=False,help='Без согласия планировщик никогда не превышает выбранный лимит часов.')
-    tasks=ranked()
     if tasks:
         df,unplanned,details=build_schedule(tasks,per_day,horizon,prefer_weekends=prefer_weekends,allow_overload=allow_overload,return_details=True)
         for message in details['recommendations']:
