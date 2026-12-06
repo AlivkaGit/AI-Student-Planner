@@ -145,22 +145,33 @@ elif page=='🗓️ Расписание':
     start_date=st.date_input('Первый доступный день',value=date.today(),min_value=date.today())
     default_end=date.today()+timedelta(days=horizon-1)
     end_date=st.date_input('Последний доступный день',value=max(start_date,default_end),min_value=start_date)
-    blocked_text=st.text_input('Недоступные даты (необязательно)',placeholder='2026-12-10, 2026-12-15',help='Укажите отдельные дни, когда нельзя заниматься, через запятую в формате ГГГГ-ММ-ДД.')
-    blocked_dates=[]
-    bad_dates=[]
-    for part in blocked_text.split(','):
-        part=part.strip()
-        if part:
-            try:
-                blocked_dates.append(date.fromisoformat(part))
-            except ValueError:
-                bad_dates.append(part)
-    if bad_dates:
-        st.error('Некорректные даты: '+', '.join(bad_dates))
+    st.caption('Выбирай недоступные дни через календарь — вводить даты вручную больше не нужно.')
+    if 'blocked_days' not in st.session_state:
+        st.session_state.blocked_days=[]
+    blocked_choice=st.date_input('Выбрать недоступный день',value=None,
+        min_value=start_date,max_value=end_date,key='blocked_choice')
+    add_col,clear_col=st.columns(2)
+    with add_col:
+        if st.button('➕ Добавить день',disabled=blocked_choice is None):
+            if blocked_choice not in st.session_state.blocked_days:
+                st.session_state.blocked_days.append(blocked_choice)
+                st.session_state.blocked_days.sort()
+    with clear_col:
+        if st.button('🗑️ Очистить недоступные дни'):
+            st.session_state.blocked_days=[]
+    blocked_dates=[d for d in st.session_state.blocked_days if start_date <= d <= end_date]
+    st.session_state.blocked_days=blocked_dates
+    if blocked_dates:
+        st.write('**Выбранные недоступные дни:** '+', '.join(d.strftime('%d.%m.%Y') for d in blocked_dates))
+        remove_day=st.selectbox('Убрать день из списка',options=[None]+blocked_dates,
+            format_func=lambda d: 'Выбери дату' if d is None else d.strftime('%d.%m.%Y'))
+        if st.button('➖ Удалить выбранный день',disabled=remove_day is None):
+            st.session_state.blocked_days.remove(remove_day)
+            st.rerun()
     if end_date < default_end:
         st.info('Подготовка закончится раньше последнего дедлайна. Планировщик постарается завершить задания до выбранной даты.')
     prefer_weekends=st.checkbox('🌿 По возможности отдыхать в субботу и воскресенье',value=True)
-    if tasks and not bad_dates:
+    if tasks:
         regular, regular_missing, regular_info = build_schedule(
             tasks, per_day, horizon, prefer_weekends=prefer_weekends,
             allow_overload=False, return_details=True, start_date=start_date, end_date=end_date, blocked_dates=blocked_dates)
