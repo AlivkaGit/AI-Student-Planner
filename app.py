@@ -1,4 +1,5 @@
 import json
+import random
 from datetime import date, timedelta
 from pathlib import Path
 import numpy as np
@@ -51,6 +52,11 @@ st.markdown("""<style>
 [data-testid="stSidebar"] [role="radiogroup"] label{padding:14px 16px!important;min-height:58px;border:1px solid #4d4176;border-radius:15px;background:#25203e;font-size:1.05rem;font-weight:700;transition:background .2s}
 [data-testid="stSidebar"] [role="radiogroup"] label:hover{background:#49346f}
 [data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked){background:linear-gradient(100deg,#6342ad,#3b316b);border-color:#9471ea;box-shadow:0 0 16px #6241aa44}
+.pixel-hero{box-shadow:0 16px 42px #080b2199;transition:box-shadow .2s ease}
+.pixel-hero:hover{box-shadow:0 18px 48px #5e39b433}
+[data-testid="stMetric"]{transition:transform .18s ease,border-color .18s ease}
+[data-testid="stMetric"]:hover{transform:translateY(-3px);border-color:#9472e8}
+[data-testid="stProgress"]{margin-bottom:1.2rem}
 </style>""",unsafe_allow_html=True)
 from html import escape as html_escape
 def week_view(df, view_key):
@@ -107,11 +113,30 @@ page=st.sidebar.radio('Навигация',['🏠 Главная','📚 Мои �
 
 if page=='🏠 Главная':
     busy_today=sum(float(t['hours']) for t in pending() if days_left(t)<=1)>4
-    pixel_card('Привет! Я Пиксель 👋', 'Твой умный план для учёбы · '+('Много дел? Разберёмся по порядку!' if busy_today else 'Сегодня всё под контролем ✨'),busy_today)
+    if 'pixel_splash' not in st.session_state:
+        regular_phrases = [
+            'Главный босс сегодня — дедлайн 🎯',
+            'Учёба — это тоже прокачка персонажа 🎮',
+            'Один маленький шаг к большому диплому 📚',
+            'Мозг загружается… 99% 🧠',
+            'План готов. Ты готов? ⚡',
+            'Каждое выполненное задание — плюс к опыту 🏆',
+            'Не забывай отдыхать, человек 💜',
+            'Твой прогресс важнее идеального плана ✨',
+            'Сначала один пункт, потом следующий ☕',
+            'Даже роботам иногда нужна перезагрузка 🌙',
+        ]
+        rare_phrases = [
+            'Ошибка 404: мотивация не найдена 🤖',
+            'Пиксель рекомендует поспать. Дедлайн против 😴',
+            'Квест обновлён: пережить эту неделю 🎮',
+        ]
+        st.session_state.pixel_splash = random.choice(rare_phrases if random.random() < 0.08 else regular_phrases)
+    pixel_card('Привет! Я Пиксель 👋', st.session_state.pixel_splash, busy_today)
     tasks=st.session_state.tasks
     done=sum(bool(t.get('done')) for t in tasks)
     cols=st.columns(4)
-    for col,label,value in zip(cols,['Всего заданий','Выполнено','Осталось','Прогресс'],[len(tasks),done,len(tasks)-done,f'{done/len(tasks)*100:.0f}%' if tasks else '0%']): col.metric(label,value)
+    for col,label,value in zip(cols,['📚 Задания','✅ Выполнено','📌 Осталось','✨ Прогресс'],[len(tasks),done,len(tasks)-done,f'{done/len(tasks)*100:.0f}%' if tasks else '0%']): col.metric(label,value)
     st.progress(done/len(tasks) if tasks else 0)
     st.subheader('Что делать в первую очередь')
     for t in ranked()[:5]:
