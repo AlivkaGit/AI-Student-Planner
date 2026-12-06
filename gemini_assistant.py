@@ -32,11 +32,21 @@ def ask_gemini(messages, api_key):
         with urlopen(request, timeout=18) as response:
             data = json.load(response)
     except HTTPError as exc:
-        if exc.code in (400, 403):
-            raise RuntimeError("Gemini отклонил запрос. Проверь API-ключ и доступ к модели.") from exc
-        if exc.code == 429:
-            raise RuntimeError("Лимит запросов Gemini исчерпан. Попробуй позже.") from exc
-        raise RuntimeError("Gemini временно недоступен (HTTP " + str(exc.code) + ").") from exc
+        # Show the provider's diagnostic message, never request headers or credentials.
+        detail = ""
+        try:
+            error_data = json.loads(exc.read().decode("utf-8", errors="replace"))
+            detail = str(error_data.get("error", {}).get("message", ""))
+        except (ValueError, AttributeError, OSError):
+            detail = ""
+        # Keep diagnostics short and avoid exposing a credential echoed by a provider.
+        if api_key:
+            detail = detail.replace(api_key, "[скрыто]")
+        detail = detail[:500].replace("\\n", " ")
+        raise RuntimeError(
+            "Gemini HTTP " + str(exc.code) +
+            (": " + detail if detail else ". Проверь доступ к модели и настройки API.")
+        ) from None
     except (URLError, TimeoutError) as exc:
         raise RuntimeError("Не удалось связаться с Gemini. Попробуй позже.") from exc
     parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
