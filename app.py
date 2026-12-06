@@ -11,6 +11,31 @@ st.set_page_config(page_title='AI Student Planner 2.0', page_icon='🎓', layout
 DATA = Path(__file__).with_name('tasks.json')
 st.markdown('''<style> .stApp{background:#10131d;color:#e8edf8} [data-testid="stSidebar"]{background:#171d2b} div[data-testid="stMetric"]{background:#1c2942;padding:18px;border-radius:16px;border:1px solid #34435d} h1,h2,h3{color:#f2f5ff} .stButton>button[kind="primary"]{background:#6574ed;border:0;border-radius:10px} </style>''', unsafe_allow_html=True)
 
+st.markdown("""<style>
+.stApp {background:radial-gradient(ellipse at 85% 0%,#24204c 0%,#101426 40%,#0b1020 100%);color:#eef0ff}
+[data-testid="stSidebar"] {background:linear-gradient(180deg,#16152e,#11162a);border-right:1px solid #343052}
+div[data-testid="stMetric"] {background:linear-gradient(135deg,#29234d,#1b2845);border:1px solid #4b3b78;border-radius:20px;padding:20px}
+div[data-testid="stMetricValue"] {color:#f4efff}
+.stButton>button[kind="primary"],div[data-testid="stDownloadButton"] button[kind="primary"] {background:linear-gradient(110deg,#763ff0,#a04ff5);border:0;border-radius:14px}
+div[data-testid="stExpander"],div[data-testid="stForm"] {border-color:#40365d;border-radius:16px}
+[data-testid="stTabs"] button {border-radius:12px}
+.pixel-hero {display:flex;align-items:center;justify-content:space-between;gap:20px;padding:24px 28px;border-radius:24px;background:linear-gradient(110deg,#28204f,#1a2850);border:1px solid #53407b;margin:10px 0 24px}
+.pixel-hero h2 {margin:0;font-size:1.75rem}
+.pixel-hero p {color:#c8c4eb;margin:8px 0 0}
+.pixel-face {position:relative;width:115px;height:95px;flex-shrink:0;border:7px solid #d6d0ff;border-radius:34px;background:#181433;box-shadow:0 0 25px #7c4df477}
+.pixel-face:before,.pixel-face:after {content:"";position:absolute;top:24px;width:17px;height:27px;border-radius:50%;background:#a57cff;box-shadow:0 0 14px #a57cff}
+.pixel-face:before {left:27px}.pixel-face:after {right:27px}
+.pixel-face .smile {position:absolute;left:43px;bottom:12px;width:20px;height:12px;border-bottom:3px solid #ba9aff;border-radius:50%}
+.pixel-face.busy:before,.pixel-face.busy:after {background:transparent;box-shadow:none;content:"×";color:#ff8bad;font-size:32px;line-height:25px;font-weight:800}
+.pixel-face.busy .smile {border-bottom:0;border-top:3px solid #ff8bad;bottom:8px}
+.pixel-tip {font-size:.93rem;color:#e3dcff}
+@media(max-width:650px){.pixel-hero{padding:16px;gap:10px}.pixel-hero h2{font-size:1.2rem}.pixel-face{transform:scale(.72);transform-origin:right center;margin-left:-25px}}
+</style>""",unsafe_allow_html=True)
+
+def pixel_card(title, message, busy=False):
+    mood='busy' if busy else ''
+    st.markdown(f"""<div class="pixel-hero"><div><h2>{title}</h2><p class="pixel-tip">{message}</p></div><div class="pixel-face {mood}" role="img" aria-label="Пиксель, {'устал' if busy else 'улыбается'}"><span class="smile"></span></div></div>""",unsafe_allow_html=True)
+
 def load():
     if not DATA.exists(): return []
     try:
@@ -47,8 +72,8 @@ st.sidebar.title('🎓 AI Planner')
 page=st.sidebar.radio('Навигация',['🏠 Главная','📚 Мои задания','🧠 AI-анализ','🗓️ Расписание'])
 
 if page=='🏠 Главная':
-    st.title('🎓 AI Student Planner 2.0')
-    st.caption('Планируй задачи, оценивай приоритеты и распределяй время')
+    busy_today=sum(float(t['hours']) for t in pending() if days_left(t)<=1)>4
+    pixel_card('Привет! Я Пиксель 👋', 'Твой умный план для учёбы · '+('Много дел? Разберёмся по порядку!' if busy_today else 'Сегодня всё под контролем ✨'),busy_today)
     tasks=st.session_state.tasks
     done=sum(bool(t.get('done')) for t in tasks)
     cols=st.columns(4)
@@ -62,6 +87,7 @@ if page=='🏠 Главная':
 
 elif page=='📚 Мои задания':
     st.title('📚 Мои задания')
+    st.caption('Добавляй задания и отмечай выполненные')
     with st.form('add',clear_on_submit=True):
         name=st.text_input('Название задания')
         subject=st.text_input('Предмет')
@@ -98,6 +124,7 @@ elif page=='📚 Мои задания':
 
 elif page=='🧠 AI-анализ':
     st.title('🧠 Анализ приоритетов')
+    st.caption('⚡ Высокий · 🟡 Средний · 🟢 Низкий')
     tasks=ranked()
     if tasks:
         rows=[]
@@ -105,16 +132,20 @@ elif page=='🧠 AI-анализ':
             rows.append({'Задание':t['name'],'Предмет':t['subject'],'Дедлайн':t['deadline'],'Дней осталось':days_left(t),'Сложность':t['difficulty'],'Часы':t['hours'],'Приоритет':LEVEL[priority(t)]})
         df=pd.DataFrame(rows)
         st.dataframe(df,use_container_width=True,hide_index=True)
-        st.subheader('🔍 Почему ИИ выбрал этот приоритет')
+        with st.expander('🔍 Подробнее об AI-анализе',expanded=False):
+            st.caption('Приоритеты оценивает Random Forest; расписание рассчитывает отдельный алгоритм.')
+        st.subheader('🎯 Приоритет задания')
         selected_name = st.selectbox('Выбери задание для объяснения', [t['name'] + ' · ' + t['id'] for t in tasks])
         selected = next(t for t in tasks if t['id'] == selected_name.rsplit(' · ', 1)[-1])
         predicted, confidence, reasons = explain(MODEL, features(selected), days_left(selected))
         st.write(f"**Прогноз:** {LEVEL[predicted]}")
         st.write(f"**Уверенность модели:** {confidence:.0%} (вероятность класса по деревьям, не гарантия правильности)")
-        st.write(f"**Факторы:** {reasons}. Это понятное описание входных признаков, а не точное объяснение внутренней логики модели.")
-        st.caption('Модель: Random Forest (120 деревьев). ' + ('Обучена на пользовательских оценках.' if REAL_MODE else 'Демонстрационный режим: обучена на синтетических примерах по правилам.'))
-        st.write('Важность признаков в модели:')
-        st.bar_chart(pd.Series(MODEL.feature_importances_, index=FEATURE_NAMES))
+        with st.expander('🧠 Почему такой приоритет?'):
+            st.write(f'Факторы: {reasons}. Это описание входных признаков, а не точное объяснение внутренней логики модели.')
+        with st.expander('⚙️ Как работает модель?'):
+            st.caption('Random Forest (120 деревьев). ' + ('Обучена на пользовательских оценках.' if REAL_MODE else 'Демонстрационный режим: обучена на синтетических примерах по правилам.'))
+            st.write('Важность признаков:')
+            st.bar_chart(pd.Series(MODEL.feature_importances_, index=FEATURE_NAMES))
         with st.form('priority_feedback'):
             corrected = st.selectbox('Какой приоритет правильный по твоему мнению?', [0, 1, 2], format_func=lambda x: LEVEL[x], index=predicted)
             if st.form_submit_button('🧠 Сохранить оценку для обучения'):
@@ -132,6 +163,7 @@ elif page=='🧠 AI-анализ':
 
 elif page=='🗓️ Расписание':
     st.title('🗓️ Умное расписание')
+    st.caption('📖 Изучение · 🔁 Повторение · 🌿 Отдых · ⛔ Недоступен')
     per_day=st.slider('Максимум часов учёбы в день',1,12,3)
     tasks=ranked()
     auto_horizon=st.checkbox('📅 Планировать до самого позднего дедлайна',value=True)
