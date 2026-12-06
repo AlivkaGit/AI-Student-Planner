@@ -47,14 +47,18 @@ st.markdown("""<style>
 .week-item.review{background:#2b5276}.week-item.rest{background:#24514b}.week-item.blocked{background:#6a344e}
 @media(max-width:950px){.week-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:550px){.week-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+[data-testid="stSidebar"] [role="radiogroup"]{gap:12px}
+[data-testid="stSidebar"] [role="radiogroup"] label{padding:14px 16px!important;min-height:58px;border:1px solid #4d4176;border-radius:15px;background:#25203e;font-size:1.05rem;font-weight:700;transition:background .2s}
+[data-testid="stSidebar"] [role="radiogroup"] label:hover{background:#49346f}
+[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked){background:linear-gradient(100deg,#6342ad,#3b316b);border-color:#9471ea;box-shadow:0 0 16px #6241aa44}
 </style>""",unsafe_allow_html=True)
 from html import escape as html_escape
-def week_view(df):
+def week_view(df, view_key):
     if df.empty:
         st.info('Занятий в выбранном периоде нет.')
         return
     days=sorted(df['Дата'].unique())
-    start=st.selectbox('📆 Неделя',list(range(0,len(days),7)),format_func=lambda x:days[x].strftime('%d.%m')+' — '+days[min(x+6,len(days)-1)].strftime('%d.%m'))
+    start=st.selectbox('📆 Неделя',list(range(0,len(days),7)),format_func=lambda x:days[x].strftime('%d.%m')+' — '+days[min(x+6,len(days)-1)].strftime('%d.%m'),key='week_'+view_key)
     cards=[]
     for d in days[start:start+7]:
         items=[]
@@ -171,8 +175,8 @@ elif page=='🧠 AI-анализ':
         selected_name = st.selectbox('Выбери задание для объяснения', [t['name'] + ' · ' + t['id'] for t in tasks])
         selected = next(t for t in tasks if t['id'] == selected_name.rsplit(' · ', 1)[-1])
         predicted, confidence, reasons = explain(MODEL, features(selected), days_left(selected))
-        st.write(f"**Прогноз:** {LEVEL[predicted]}")
-        st.write(f"**Уверенность модели:** {confidence:.0%} (вероятность класса по деревьям, не гарантия правильности)")
+        st.metric('🎯 Приоритет',LEVEL[predicted])
+        st.caption(f'Оценка модели: {confidence:.0%} · не гарантия правильности')
         with st.expander('🧠 Почему такой приоритет?'):
             st.write(f'Факторы: {reasons}. Это описание входных признаков, а не точное объяснение внутренней логики модели.')
         with st.expander('⚙️ Как работает модель?'):
@@ -188,8 +192,8 @@ elif page=='🧠 AI-анализ':
                     st.rerun()
                 except OSError as error:
                     st.error(f'Не удалось сохранить оценку: {error}')
-        st.subheader('Количество задач по приоритетам')
-        st.bar_chart(df['Приоритет'].value_counts())
+        with st.expander('📊 Распределение приоритетов'):
+            st.bar_chart(df['Приоритет'].value_counts())
         first=tasks[0]
         st.success(f"Рекомендуем начать с «{first['name']}» ({first['subject']}): приоритет {LEVEL[priority(first)]}, срок {first['deadline']}, примерно {first['hours']} ч.")
     else: st.info('Добавь хотя бы одно невыполненное задание.')
@@ -259,7 +263,7 @@ elif page=='🗓️ Расписание':
                     st.warning(message)
                 if missing:
                     st.error(f"Не распределено {details['unplanned_hours']:g} ч основного изучения. Этот вариант частичный.")
-                week_view(df)
+                week_view(df, filename)
                 with st.expander('📋 Подробная таблица и график'):
                     st.dataframe(df, use_container_width=True, hide_index=True)
                     st.bar_chart(df.groupby('Дата')['Часов'].sum())
