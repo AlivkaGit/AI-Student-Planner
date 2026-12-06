@@ -36,6 +36,36 @@ def pixel_card(title, message, busy=False):
     mood='busy' if busy else ''
     st.markdown(f"""<div class="pixel-hero"><div><h2>{title}</h2><p class="pixel-tip">{message}</p></div><div class="pixel-face {mood}" role="img" aria-label="Пиксель, {'устал' if busy else 'улыбается'}"><span class="smile"></span></div></div>""",unsafe_allow_html=True)
 
+
+st.markdown("""<style>
+.block-container{max-width:1320px;padding-top:2rem}
+[data-testid="stForm"]{background:#191b35;padding:16px;border:1px solid #443767;border-radius:18px}
+[data-testid="stDataFrame"]{border:1px solid #443767;border-radius:16px;overflow:hidden}
+.week-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:9px;margin:18px 0}
+.week-day{min-height:155px;padding:12px;border:1px solid #4d3e76;border-radius:18px;background:linear-gradient(145deg,#30274e,#1b2542)}
+.week-item{padding:7px;margin:7px 0;border-radius:9px;background:#543b88;font-size:.8rem;overflow-wrap:anywhere}
+.week-item.review{background:#2b5276}.week-item.rest{background:#24514b}.week-item.blocked{background:#6a344e}
+@media(max-width:950px){.week-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:550px){.week-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>""",unsafe_allow_html=True)
+from html import escape as html_escape
+def week_view(df):
+    if df.empty:
+        st.info('Занятий в выбранном периоде нет.')
+        return
+    days=sorted(df['Дата'].unique())
+    start=st.selectbox('📆 Неделя',list(range(0,len(days),7)),format_func=lambda x:days[x].strftime('%d.%m')+' — '+days[min(x+6,len(days)-1)].strftime('%d.%m'))
+    cards=[]
+    for d in days[start:start+7]:
+        items=[]
+        for _,r in df[df['Дата']==d].iterrows():
+            status=str(r['Статус'])
+            kind='blocked' if 'Недоступ' in status else 'rest' if 'Отдых' in status else 'review' if 'Повтор' in status else ''
+            label='⛔ Недоступен' if kind=='blocked' else '🌿 Отдых' if kind=='rest' else ('🔁 ' if kind=='review' else '📚 ')+str(r['Предмет'])+' · '+str(r['Часов'])+' ч'
+            items.append('<div class="week-item '+kind+'">'+html_escape(label)+'</div>')
+        cards.append('<div class="week-day"><b>'+d.strftime('%d.%m')+'</b>'+''.join(items)+'</div>')
+    st.markdown('<div class="week-grid">'+''.join(cards)+'</div>',unsafe_allow_html=True)
+
 def load():
     if not DATA.exists(): return []
     try:
@@ -131,7 +161,10 @@ elif page=='🧠 AI-анализ':
         for t in tasks:
             rows.append({'Задание':t['name'],'Предмет':t['subject'],'Дедлайн':t['deadline'],'Дней осталось':days_left(t),'Сложность':t['difficulty'],'Часы':t['hours'],'Приоритет':LEVEL[priority(t)]})
         df=pd.DataFrame(rows)
-        st.dataframe(df,use_container_width=True,hide_index=True)
+        for t in tasks[:6]:
+            st.markdown('**📚 '+html_escape(t['name'])+'** · '+html_escape(t['subject'])+' · '+html_escape(LEVEL[priority(t)])+' · ⏱ '+str(t['hours'])+' ч')
+        with st.expander('📋 Все приоритеты'):
+            st.dataframe(df,use_container_width=True,hide_index=True)
         with st.expander('🔍 Подробнее об AI-анализе',expanded=False):
             st.caption('Приоритеты оценивает Random Forest; расписание рассчитывает отдельный алгоритм.')
         st.subheader('🎯 Приоритет задания')
@@ -226,8 +259,10 @@ elif page=='🗓️ Расписание':
                     st.warning(message)
                 if missing:
                     st.error(f"Не распределено {details['unplanned_hours']:g} ч основного изучения. Этот вариант частичный.")
-                st.dataframe(df, use_container_width=True, hide_index=True)
-                st.bar_chart(df.groupby('Дата')['Часов'].sum())
+                week_view(df)
+                with st.expander('📋 Подробная таблица и график'):
+                    st.dataframe(df, use_container_width=True, hide_index=True)
+                    st.bar_chart(df.groupby('Дата')['Часов'].sum())
                 st.download_button(f'📥 Скачать: {name}', export_excel(df),
                     file_name=filename,
                     mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
