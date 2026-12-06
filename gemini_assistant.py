@@ -1,4 +1,4 @@
-"""Optional Gemini conversation for Arunaz. No API key is stored in source control."""
+"""Optional Gemini conversation for Pixel. No API key is stored in source control."""
 import json
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
@@ -16,7 +16,7 @@ def ask_gemini(messages, api_key):
     ]
     payload = {
         "systemInstruction": {"parts": [{"text":
-            "Ты Аруназ, дружелюбный текстовый учебный помощник приложения AI Student Planner 2.0. "
+            "Ты Пиксель, дружелюбный текстовый учебный помощник приложения AI Student Planner 2.0. "
             "Отвечай на русском кратко и по делу. Помогай объяснять учебные темы и планировать занятия. "
             "Можешь свободно общаться на любые темы, шутить и поддерживать. Не своди каждую беседу к учёбе. "
             "Если человек рассказывает о горе, утрате или душевных переживаниях, сначала внимательно отреагируй на чувства, "
@@ -66,7 +66,7 @@ def understand_arunaz(messages, api_key, today):
                 "parts": [{"text": str(m.get("content", ""))[:2500]}]}
                for m in messages[-16:] if m.get("role") in ("user", "assistant")]
     instruction = (
-        "Ты Аруназ, живой, тёплый русскоязычный собеседник. Общайся свободно, естественно, "
+        "Ты Пиксель, живой, тёплый русскоязычный собеседник. Общайся свободно, естественно, "
         "не своди разговор к расписанию, не повторяй шаблоны. Сегодня " + str(today) + ". "
         "Возвращай только JSON: {reply:string, intent:string, dates:array, weekdays:array, "
         "minutes:number|null, confirm:boolean}. "
