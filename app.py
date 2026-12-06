@@ -138,7 +138,7 @@ elif page=='🗓️ Расписание':
     tasks=ranked()
     if tasks:
         df,unplanned=build_schedule(tasks,per_day,horizon,prefer_weekends=prefer_weekends)
-        st.caption('Планировщик распределяет занятия по срокам, оставляет свободные дни и по возможности бережёт выходные. При близком дедлайне отдых может быть сокращён.')
+        st.caption('Планировщик распределяет занятия по срокам, автоматически добавляет интервальные повторения после изучения темы и по возможности бережёт выходные. При близком дедлайне отдых может быть сокращён.')
         study_days=int(df.loc[df['Часов']>0,'Дата'].nunique())
         rest_days=horizon-study_days
         c1,c2,c3=st.columns(3)
@@ -148,12 +148,10 @@ elif page=='🗓️ Расписание':
         st.dataframe(df,use_container_width=True,hide_index=True)
         chart=df.groupby('Дата',as_index=False)['Часов'].sum()
         st.bar_chart(chart.set_index('Дата'))
-        st.download_button('📗 Скачать красивый Excel (.xlsx)',export_excel(df),
+        st.download_button('📥 Скачать расписание',export_excel(df),
                            file_name='study_plan.xlsx',
                            mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                            type='primary')
-        st.download_button('⬇️ Скачать CSV для Excel',df.to_csv(index=False,sep=';').encode('utf-8-sig'),
-                           file_name='study_plan.csv',mime='text/csv')
         if unplanned:
             st.warning('Не удалось полностью распределить до дедлайна или в выбранном периоде: '+', '.join(unplanned)+'. Увеличь лимит часов или период. Для срочных задач могут понадобиться выходные.')
     else:
