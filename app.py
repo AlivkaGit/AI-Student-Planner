@@ -165,15 +165,13 @@ elif page=='🧠 AI-анализ':
         for t in tasks:
             rows.append({'Задание':t['name'],'Предмет':t['subject'],'Дедлайн':t['deadline'],'Дней осталось':days_left(t),'Сложность':t['difficulty'],'Часы':t['hours'],'Приоритет':LEVEL[priority(t)]})
         df=pd.DataFrame(rows)
-        for t in tasks[:6]:
+        for t in tasks[:4]:
             st.markdown('**📚 '+html_escape(t['name'])+'** · '+html_escape(t['subject'])+' · '+html_escape(LEVEL[priority(t)])+' · ⏱ '+str(t['hours'])+' ч')
         with st.expander('📋 Все приоритеты'):
             st.dataframe(df,use_container_width=True,hide_index=True)
-        with st.expander('🔍 Подробнее об AI-анализе',expanded=False):
-            st.caption('Приоритеты оценивает Random Forest; расписание рассчитывает отдельный алгоритм.')
-        st.subheader('🎯 Приоритет задания')
-        selected_name = st.selectbox('Выбери задание для объяснения', [t['name'] + ' · ' + t['id'] for t in tasks])
-        selected = next(t for t in tasks if t['id'] == selected_name.rsplit(' · ', 1)[-1])
+        st.subheader('🎯 Оценка задания')
+        selected_id = st.selectbox('Выбери задание', [t['id'] for t in tasks], format_func=lambda task_id: next((t['name'] + ' · ' + t['subject'] for t in tasks if t['id'] == task_id), 'Задание'))
+        selected = next(t for t in tasks if t['id'] == selected_id)
         predicted, confidence, reasons = explain(MODEL, features(selected), days_left(selected))
         st.metric('🎯 Приоритет',LEVEL[predicted])
         st.caption(f'Оценка модели: {confidence:.0%} · не гарантия правильности')
@@ -183,15 +181,16 @@ elif page=='🧠 AI-анализ':
             st.caption('Random Forest (120 деревьев). ' + ('Обучена на пользовательских оценках.' if REAL_MODE else 'Демонстрационный режим: обучена на синтетических примерах по правилам.'))
             st.write('Важность признаков:')
             st.bar_chart(pd.Series(MODEL.feature_importances_, index=FEATURE_NAMES))
-        with st.form('priority_feedback'):
-            corrected = st.selectbox('Какой приоритет правильный по твоему мнению?', [0, 1, 2], format_func=lambda x: LEVEL[x], index=predicted)
-            if st.form_submit_button('🧠 Сохранить оценку для обучения'):
-                try:
-                    add_feedback(features(selected), corrected)
-                    st.success('Оценка сохранена. После 12 оценок с минимум двумя классами модель переключится на обучение по ним.')
-                    st.rerun()
-                except OSError as error:
-                    st.error(f'Не удалось сохранить оценку: {error}')
+        with st.expander('🎓 Обучить AI — моя оценка', expanded=False):
+            with st.form('priority_feedback'):
+                corrected = st.selectbox('Какой приоритет правильный по твоему мнению?', [0, 1, 2], format_func=lambda x: LEVEL[x], index=predicted)
+                if st.form_submit_button('🧠 Сохранить оценку для обучения'):
+                    try:
+                        add_feedback(features(selected), corrected)
+                        st.success('Оценка сохранена. После 12 оценок с минимум двумя классами модель переключится на обучение по ним.')
+                        st.rerun()
+                    except OSError as error:
+                        st.error(f'Не удалось сохранить оценку: {error}')
         with st.expander('📊 Распределение приоритетов'):
             st.bar_chart(df['Приоритет'].value_counts())
         first=tasks[0]
