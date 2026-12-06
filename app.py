@@ -76,6 +76,14 @@ st.markdown("""<style>
 .home-legend{font-size:.79rem;color:#bbb4dc;margin-top:13px}
 @media(max-width:900px){.home-layout{grid-template-columns:1fr}.home-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:450px){.home-stat .value{font-size:1.45rem}.home-stat{padding:13px}.home-panel{padding:13px}}
+
+.donut-panel{display:flex;gap:28px;align-items:center;padding:22px;background:linear-gradient(130deg,#252349,#1a2440);border:1px solid #4c4077;border-radius:20px;margin:12px 0 22px}
+.donut{width:180px;height:180px;flex-shrink:0;border-radius:50%;display:grid;place-items:center}
+.donut-center{width:112px;height:112px;background:#1a203b;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:1.45rem;font-weight:800;color:white}
+.donut-center small{font-size:.76rem;font-weight:400;color:#c3c0dd}
+.donut-labels{display:grid;gap:10px;min-width:0}.donut-legend{font-size:.91rem;overflow-wrap:anywhere}
+.donut-legend span{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px}
+@media(max-width:530px){.donut-panel{flex-direction:column;gap:15px}.donut{width:150px;height:150px}.donut-center{width:94px;height:94px}}
 </style>""",unsafe_allow_html=True)
 from html import escape as html_escape
 def week_view(df, view_key):
@@ -231,8 +239,28 @@ elif page=='🧠 AI-анализ':
         for t in tasks:
             rows.append({'Задание':t['name'],'Предмет':t['subject'],'Дедлайн':t['deadline'],'Дней осталось':days_left(t),'Сложность':t['difficulty'],'Часы':t['hours'],'Приоритет':LEVEL[priority(t)]})
         df=pd.DataFrame(rows)
-        for t in tasks[:4]:
-            st.markdown('**📚 '+html_escape(t['name'])+'** · '+html_escape(t['subject'])+' · '+html_escape(LEVEL[priority(t)])+' · ⏱ '+str(t['hours'])+' ч')
+        total_hours=sum(float(t['hours']) for t in tasks)
+        soon=sum(days_left(t)<=3 for t in tasks)
+        high=sum(priority(t)==2 for t in tasks)
+        st.markdown('<div class="home-stats">'+''.join('<div class="home-stat"><div class="emoji">'+icon+'</div><div class="value">'+str(value)+'</div><div class="caption">'+label+'</div></div>' for icon,label,value in [('🧠','В анализе',len(tasks)),('📅','Скоро дедлайн',soon),('⏱️','Нагрузка',f'{total_hours:g} ч'),('⚡','Высокий приоритет',high)])+'</div>',unsafe_allow_html=True)
+        st.subheader('🎯 Приоритеты')
+        for t in tasks[:5]:
+            label=LEVEL[priority(t)]
+            st.markdown('<div class="home-task"><span class="home-chip">'+html_escape(label)+'</span><strong>📚 '+html_escape(t['name'])+'</strong><div class="meta">'+html_escape(t['subject'])+' · '+str(days_left(t))+' дн. до срока · '+f"{float(t['hours']):g} ч"+'</div></div>',unsafe_allow_html=True)
+        by_subject={}
+        for t in tasks:
+            by_subject[t['subject']]=by_subject.get(t['subject'],0)+float(t['hours'])
+        st.subheader('🍩 Нагрузка по предметам')
+        chart_values=list(by_subject.values())
+        palette=['#a66bff','#ff669c','#49bfe9','#63d4a5','#ffc36b','#6e84f6']
+        angle=0
+        stops=[]
+        for i,value in enumerate(chart_values):
+            next_angle=angle+360*value/total_hours if total_hours else angle
+            stops.append(palette[i%len(palette)]+' '+f'{angle:.2f}deg '+f'{next_angle:.2f}deg')
+            angle=next_angle
+        legend=''.join('<div class="donut-legend"><span style="background:'+palette[i%len(palette)]+'"></span>'+html_escape(subject)+' · '+f'{hours:g} ч'+'</div>' for i,(subject,hours) in enumerate(by_subject.items()))
+        st.markdown('<div class="donut-panel"><div class="donut" style="background:conic-gradient('+','.join(stops)+')"><div class="donut-center">'+f'{total_hours:g} ч'+'<small>всего</small></div></div><div class="donut-labels">'+legend+'</div></div>',unsafe_allow_html=True)
         with st.expander('📋 Все приоритеты'):
             st.dataframe(df,use_container_width=True,hide_index=True)
         st.subheader('🎯 Оценка задания')
@@ -264,47 +292,50 @@ elif page=='🧠 AI-анализ':
     else: st.info('Добавь хотя бы одно невыполненное задание.')
 
 elif page=='🗓️ Расписание':
-    st.title('🗓️ Умное расписание')
-    st.caption('📖 Изучение · 🔁 Повторение · 🌿 Отдых · ⛔ Недоступен')
-    per_day=st.slider('Максимум часов учёбы в день',1,12,3)
+    st.title('🗓️ Расписание')
     tasks=ranked()
-    auto_horizon=st.checkbox('📅 Планировать до самого позднего дедлайна',value=True)
+    per_day=st.slider('⏱️ Часов в день',1,12,3)
+    auto_horizon=st.checkbox('📅 До последнего дедлайна',value=True)
     if auto_horizon and tasks:
         last_deadline=max(date.fromisoformat(t['deadline']) for t in tasks)
         horizon=max(1,min(365,(last_deadline-date.today()).days+1))
-        st.info(f'Расписание до {last_deadline:%d.%m.%Y} — {horizon} дн. (максимум 365 дней).')
     else:
-        horizon=st.slider('На сколько дней составить план?',1,365,14)
-    st.subheader('📆 Когда можно заниматься')
-    start_date=st.date_input('Первый доступный день',value=date.today(),min_value=date.today())
+        horizon=st.slider('📆 Дней в плане',1,365,14)
     default_end=date.today()+timedelta(days=horizon-1)
-    end_date=st.date_input('Последний доступный день',value=max(start_date,default_end),min_value=start_date)
-    st.caption('Выбирай недоступные дни через календарь — вводить даты вручную больше не нужно.')
     if 'blocked_days' not in st.session_state:
         st.session_state.blocked_days=[]
-    def add_blocked_day():
-        chosen=st.session_state.get('blocked_choice')
-        if chosen is not None and chosen not in st.session_state.blocked_days:
-            st.session_state.blocked_days.append(chosen)
-            st.session_state.blocked_days.sort()
-    st.date_input('Выбрать недоступный день',value=None,
-        min_value=start_date,max_value=end_date,key='blocked_choice',
-        on_change=add_blocked_day)
-    st.caption('Выбранная дата добавляется автоматически. В этот день не будет ни занятий, ни повторений.')
-    if st.button('🗑️ Очистить недоступные дни'):
-        st.session_state.blocked_days=[]
+    with st.expander('⚙️ Даты и выходные',expanded=False):
+        c1,c2=st.columns(2)
+        with c1:
+            start_date=st.date_input('С',value=date.today(),min_value=date.today())
+        with c2:
+            end_date=st.date_input('По',value=max(start_date,default_end),min_value=start_date)
+        prefer_weekends=st.checkbox('🌿 Отдыхать по выходным',value=True)
+    with st.expander('⛔ Недоступные дни',expanded=False):
+        def add_blocked_day():
+            chosen=st.session_state.get('blocked_choice')
+            if chosen is not None and chosen not in st.session_state.blocked_days:
+                st.session_state.blocked_days.append(chosen)
+                st.session_state.blocked_days.sort()
+        st.date_input('Выбери дату',value=None,min_value=start_date,max_value=end_date,
+            key='blocked_choice',on_change=add_blocked_day)
+        st.caption('Дата добавится автоматически. Занятий и повторений не будет.')
+        blocked_dates=[d for d in st.session_state.blocked_days if start_date <= d <= end_date]
+        st.session_state.blocked_days=blocked_dates
+        if blocked_dates:
+            st.caption('Выбрано: '+', '.join(d.strftime('%d.%m') for d in blocked_dates))
+            remove_day=st.selectbox('Убрать дату',options=[None]+blocked_dates,
+                format_func=lambda d: 'Выбери дату' if d is None else d.strftime('%d.%m'))
+            if st.button('➖ Удалить',disabled=remove_day is None):
+                st.session_state.blocked_days.remove(remove_day)
+                st.rerun()
+            if st.button('🗑️ Очистить все даты'):
+                st.session_state.blocked_days=[]
+                st.rerun()
     blocked_dates=[d for d in st.session_state.blocked_days if start_date <= d <= end_date]
-    st.session_state.blocked_days=blocked_dates
-    if blocked_dates:
-        st.write('**Выбранные недоступные дни:** '+', '.join(d.strftime('%d.%m.%Y') for d in blocked_dates))
-        remove_day=st.selectbox('Убрать день из списка',options=[None]+blocked_dates,
-            format_func=lambda d: 'Выбери дату' if d is None else d.strftime('%d.%m.%Y'))
-        if st.button('➖ Удалить выбранный день',disabled=remove_day is None):
-            st.session_state.blocked_days.remove(remove_day)
-            st.rerun()
+    st.caption(f'📅 {start_date:%d.%m} – {end_date:%d.%m} · ⏱️ {per_day} ч/день · ⛔ {len(blocked_dates)} недоступных дней')
     if end_date < default_end:
-        st.info('Подготовка закончится раньше последнего дедлайна. Планировщик постарается завершить задания до выбранной даты.')
-    prefer_weekends=st.checkbox('🌿 По возможности отдыхать в субботу и воскресенье',value=True)
+        st.warning('Выбранный период короче планового. Часть заданий может не поместиться.')
     if tasks:
         regular, regular_missing, regular_info = build_schedule(
             tasks, per_day, horizon, prefer_weekends=prefer_weekends,
@@ -312,16 +343,16 @@ elif page=='🗓️ Расписание':
         smart, smart_missing, smart_info = build_schedule(
             tasks, per_day, horizon, prefer_weekends=prefer_weekends,
             allow_overload=True, return_details=True, start_date=start_date, end_date=end_date, blocked_dates=blocked_dates)
-        st.caption('Два варианта: по вашему лимиту и оптимизированный с возможным увеличением нагрузки. Оба можно скачать отдельно.')
+        st.caption('Два режима · Excel для каждого')
         tab1, tab2 = st.tabs(['👤 Мой режим', '🧠 Оптимизированный план'])
         for tab, df, missing, details, name, filename in [
             (tab1, regular, regular_missing, regular_info, 'Мой режим', 'study_plan_my_limit.xlsx'),
             (tab2, smart, smart_missing, smart_info, 'Оптимизированный план', 'study_plan_optimized.xlsx')
         ]:
             with tab:
-                st.subheader(name)
-                st.metric('Максимум часов в день', f"{details['daily_limit']:g} ч")
-                st.metric('Всего запланировано', f"{df['Часов'].sum():.1f} ч")
+                c1,c2=st.columns(2)
+                c1.metric('В день', f"{details['daily_limit']:g} ч")
+                c2.metric('В плане', f"{df['Часов'].sum():.1f} ч")
                 if details['daily_limit'] > per_day:
                     st.warning(f"Оптимизированный вариант увеличивает дневной лимит с {per_day:g} до {details['daily_limit']:g} ч. Это рекомендация, а не обязательство.")
                 for message in details['warnings']:
