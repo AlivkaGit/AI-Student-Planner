@@ -31,9 +31,9 @@ def build_schedule(tasks, hours_per_day, horizon, today=None, prefer_weekends=Tr
     start_date = max(today, start_date or today)
     end_date = min(today + timedelta(days=horizon-1), end_date or today + timedelta(days=horizon-1))
     blocked_dates = set(blocked_dates or [])
-    daily_limits = {int(k): float(v) for k, v in (daily_limits or {}).items()}
+    daily_limits = {str(k): float(v) for k, v in (daily_limits or {}).items()}
     def capacity(d):
-        return 0.0 if d in blocked_dates else max(0.0, float(daily_limits.get(d.weekday(), hours_per_day)))
+        return 0.0 if d in blocked_dates else max(0.0, float(daily_limits.get(d.isoformat(), daily_limits.get(str(d.weekday()), hours_per_day))))
     dates = [start_date + timedelta(days=i) for i in range(max(0, (end_date-start_date).days+1))]
     workable = [d for d in dates if d not in blocked_dates]
     normal_limit = float(hours_per_day)
