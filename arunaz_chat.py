@@ -15,15 +15,15 @@ def interpret(message):
     s = message.lower().replace("ё", "е")
     changes = {}
     for weekday, stem in STEMS.items():
-        if not re.search(stem + r"\\w*", s):
+        if not re.search(stem + r"\w*", s):
             continue
         # Match within a short clause around the weekday, not a different day.
-        clauses = re.split(r"[,;.!?]|\\s+а\\s+|\\s+но\\s+", s)
+        clauses = re.split(r"[,;.!?]|\s+а\s+|\s+но\s+", s)
         for clause in clauses:
-            if not re.search(stem + r"\\w*", clause):
+            if not re.search(stem + r"\w*", clause):
                 continue
             negative = bool(re.search(r"не хочу|не могу|не буду|без учеб|без занят|выходн|отдых|освобод|убер|исключ|недоступ", clause))
-            hour = re.search(r"(?:максимум|не больше|не более|только|лишь|могу|готов|по)\\s+(\\d+(?:[.,]\\d+)?|" + "|".join(NUMBERS) + r")\\s*(?:час|ч\\b)", clause)
+            hour = re.search(r"(?:максимум|не больше|не более|только|лишь|могу|готов|по)\s+(\d+(?:[.,]\d+)?|" + "|".join(NUMBERS) + r")\s*(?:час|ч\b)", clause)
             if hour:
                 raw = hour.group(1)
                 changes[weekday] = float(raw.replace(",", ".")) if raw[0].isdigit() else float(NUMBERS[raw])
