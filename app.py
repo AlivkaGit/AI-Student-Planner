@@ -148,17 +148,17 @@ elif page=='🗓️ Расписание':
     st.caption('Выбирай недоступные дни через календарь — вводить даты вручную больше не нужно.')
     if 'blocked_days' not in st.session_state:
         st.session_state.blocked_days=[]
-    blocked_choice=st.date_input('Выбрать недоступный день',value=None,
-        min_value=start_date,max_value=end_date,key='blocked_choice')
-    add_col,clear_col=st.columns(2)
-    with add_col:
-        if st.button('➕ Добавить день',disabled=blocked_choice is None):
-            if blocked_choice not in st.session_state.blocked_days:
-                st.session_state.blocked_days.append(blocked_choice)
-                st.session_state.blocked_days.sort()
-    with clear_col:
-        if st.button('🗑️ Очистить недоступные дни'):
-            st.session_state.blocked_days=[]
+    def add_blocked_day():
+        chosen=st.session_state.get('blocked_choice')
+        if chosen is not None and chosen not in st.session_state.blocked_days:
+            st.session_state.blocked_days.append(chosen)
+            st.session_state.blocked_days.sort()
+    st.date_input('Выбрать недоступный день',value=None,
+        min_value=start_date,max_value=end_date,key='blocked_choice',
+        on_change=add_blocked_day)
+    st.caption('Выбранная дата добавляется автоматически. В этот день не будет ни занятий, ни повторений.')
+    if st.button('🗑️ Очистить недоступные дни'):
+        st.session_state.blocked_days=[]
     blocked_dates=[d for d in st.session_state.blocked_days if start_date <= d <= end_date]
     st.session_state.blocked_days=blocked_dates
     if blocked_dates:
