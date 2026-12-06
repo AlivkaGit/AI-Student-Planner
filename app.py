@@ -8,7 +8,7 @@ import pandas as pd
 import streamlit as st
 from ai_engine import FEATURE_NAMES, LEVELS, load_feedback, add_feedback, train_model, explain
 from study_scheduler import build_schedule, export_excel
-from arunaz_chat import interpret, explain_changes
+from arunaz_chat import interpret, explain_changes, parse_calendar_dates, parse_hours
 from gemini_assistant import ask_gemini
 
 st.set_page_config(page_title='AI Student Planner 2.0', page_icon='🎓', layout='wide')
@@ -136,7 +136,7 @@ if "_browser_loaded" not in st.session_state:
                 value = date.fromisoformat(value)
             st.session_state[key] = value
     if isinstance(st.session_state.get('arunaz_limits'), dict):
-        st.session_state.arunaz_limits = {int(k): float(v) for k,v in st.session_state.arunaz_limits.items()}
+        st.session_state.arunaz_limits = {str(k): float(v) for k,v in st.session_state.arunaz_limits.items()}
     st.session_state._browser_loaded = True
     st.rerun()
 
@@ -383,20 +383,39 @@ elif page=='💬 Аруназ':
     message = st.chat_input('Спроси Аруназ или попроси изменить расписание')
     if message:
         st.session_state.arunaz_messages.append({'role':'user','content':message})
-        changes=interpret(message)
-        if changes:
-            candidate=dict(st.session_state.get('arunaz_limits',{}))
-            candidate.update(changes)
-            st.session_state.arunaz_proposal=candidate
-            reply='Поняла пожелания: '+explain_changes(changes)+'. Ниже предварительное расписание. Изменения пока не сохранены.'
+        dates = parse_calendar_dates(message)
+        hours = parse_hours(message)
+        pending_dates = st.session_state.get('arunaz_pending_dates', [])
+        if not dates and pending_dates:
+            dates = pending_dates
+        changes = {}
+        if dates:
+            if hours is None:
+                st.session_state.arunaz_pending_dates = dates
+                reply = 'Поняла даты: ' + ', '.join(dates) + '. Сколько максимум часов в каждый из этих дней? Например, «1 час», «2 часа» или «вообще не учиться».'
+            else:
+                changes = {d: hours for d in dates}
+                st.session_state.pop('arunaz_pending_dates', None)
         else:
+            weekly = interpret(message)
+            changes = {str(k): v for k, v in weekly.items()}
+        if changes:
+            candidate = dict(st.session_state.get('arunaz_limits', {}))
+            candidate.update(changes)
+            st.session_state.arunaz_proposal = candidate
+            description = '; '.join(
+                (k if '-' in k else ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'][int(k)])
+                + ': ' + ('отдых' if v == 0 else f'{v:g} ч максимум')
+                for k, v in sorted(changes.items()))
+            reply = 'Подготовила реальный предварительный план: ' + description + '. Проверь таблицу ниже и нажми «Подтвердить изменения».'
+        elif not dates:
             if gemini_key:
                 try:
-                    reply=ask_gemini(st.session_state.arunaz_messages, gemini_key)
+                    reply = ask_gemini(st.session_state.arunaz_messages, gemini_key)
                 except (RuntimeError, ValueError) as exc:
-                    reply='Сейчас не удалось получить ответ Gemini: '+str(exc)
+                    reply = 'Сейчас не удалось получить ответ Gemini: ' + str(exc)
             else:
-                reply='Могу изменить расписание: например, «не учиться по понедельникам» или «во вторник максимум 2 часа». Для свободного общения нужно подключить Gemini.'
+                reply = 'Назови даты и часы, например: «15 и 16 декабря максимум 1 час».'
         st.session_state.arunaz_messages.append({'role':'assistant','content':reply})
         st.rerun()
     if 'arunaz_proposal' in st.session_state:
@@ -429,7 +448,7 @@ elif page=='💬 Аруназ':
             del st.session_state.arunaz_proposal
             st.rerun()
     if st.session_state.get('arunaz_limits'):
-        st.caption('Активные пожелания: '+explain_changes(st.session_state.arunaz_limits))
+        st.caption('Активные ограничения: '+ '; '.join((k if '-' in k else ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'][int(k)]) + f': {v:g} ч' for k,v in sorted(st.session_state.arunaz_limits.items())))
         if st.button('↩️ Сбросить пожелания'):
             st.session_state.arunaz_limits={}
             st.rerun()
