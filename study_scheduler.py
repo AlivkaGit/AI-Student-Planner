@@ -11,6 +11,10 @@ COLUMNS = ["Дата", "День", "Статус", "Задание", "Предм
 def _deadline(task):
     return date.fromisoformat(str(task["deadline"]))
 
+def _task_start(task, today):
+    raw = task.get("start_date")
+    return max(today, date.fromisoformat(str(raw))) if raw else today
+
 def _add(rows, day, status, task, hours, title=None):
     rows.append({"Дата": day, "День": WEEKDAYS[day.weekday()], "Статус": status,
                  "Задание": title or task["name"], "Предмет": task["subject"],
@@ -52,6 +56,9 @@ def build_schedule(tasks, hours_per_day, horizon, today=None, prefer_weekends=Tr
                 f"При лимите {normal_limit:g} ч/день это не помещается. "
                 f"Минимум {needed:.1f} ч/день без повторений; "
                 "можно разрешить интенсивный режим, перенести дедлайн или уменьшить объём.")
+    for task in ordered:
+        if _task_start(task, today) > _deadline(task):
+            warnings.append(f"«{task['name']}»: начало позже дедлайна, занятие невозможно запланировать.")
     if any(_deadline(t) < today for t in ordered):
         warnings.append("Есть просроченные задания: для них невозможно выполнить исходный дедлайн.")
     # Overload is a conscious choice and is capped to avoid absurd schedules.
@@ -73,7 +80,7 @@ def build_schedule(tasks, hours_per_day, horizon, today=None, prefer_weekends=Tr
     for day in workable:
         available = daily_limit
         # Avoid using the entire limit when there is enough slack.
-        active = [t for t in ordered if remaining[t["id"]] > 0.001 and _deadline(t) >= day]
+        active = [t for t in ordered if remaining[t["id"]] > 0.001 and _task_start(t, today) <= day <= _deadline(t)]
         if not active:
             continue
         total_due = sum(remaining[t["id"]] for t in active)
