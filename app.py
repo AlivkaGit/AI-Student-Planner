@@ -57,6 +57,25 @@ st.markdown("""<style>
 [data-testid="stMetric"]{transition:transform .18s ease,border-color .18s ease}
 [data-testid="stMetric"]:hover{transform:translateY(-3px);border-color:#9472e8}
 [data-testid="stProgress"]{margin-bottom:1.2rem}
+
+.home-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin:18px 0}
+.home-stat{background:linear-gradient(135deg,#382765,#1b3154);border:1px solid #554486;border-radius:19px;padding:17px 18px;transition:transform .18s,border-color .18s}
+.home-stat:hover,.home-task:hover{transform:translateY(-3px);border-color:#9975f3}
+.home-stat .emoji{font-size:1.5rem}.home-stat .value{font-size:1.9rem;font-weight:800;color:#fff}
+.home-stat .caption{font-size:.87rem;color:#c7c2e7}
+.home-layout{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(230px,1fr);gap:18px;margin:18px 0}
+.home-panel{background:linear-gradient(145deg,#1d2343,#18182f);border:1px solid #473b73;border-radius:21px;padding:19px}
+.home-panel h3{margin:0 0 16px;font-size:1.12rem}
+.home-task{padding:12px 13px;margin:9px 0;background:#29234e;border:1px solid #4a3a75;border-radius:12px;transition:transform .18s,border-color .18s}
+.home-task .meta{font-size:.78rem;color:#c5bfe0;margin-top:5px}
+.home-chip{float:right;font-size:.75rem;border-radius:12px;padding:4px 8px;background:#59388d;color:white}
+.home-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.home-calendar .day{text-align:center;padding:8px 0;border-radius:10px;background:#252747;color:#dfdafa;font-size:.81rem}
+.home-calendar .day.today{background:#7044bc;color:white;font-weight:800}
+.home-calendar .day.deadline{outline:1px solid #e67cba}
+.home-legend{font-size:.79rem;color:#bbb4dc;margin-top:13px}
+@media(max-width:900px){.home-layout{grid-template-columns:1fr}.home-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:450px){.home-stat .value{font-size:1.45rem}.home-stat{padding:13px}.home-panel{padding:13px}}
 </style>""",unsafe_allow_html=True)
 from html import escape as html_escape
 def week_view(df, view_key):
@@ -109,7 +128,9 @@ def pending(): return [t for t in st.session_state.tasks if not t.get('done',Fal
 def ranked(): return sorted(pending(),key=lambda t:(-priority(t),days_left(t),-int(t['difficulty'])))
 
 st.sidebar.title('🎓 AI Planner')
-page=st.sidebar.radio('Навигация',['🏠 Главная','📚 Мои задания','🧠 AI-анализ','🗓️ Расписание'])
+if 'home_target' in st.session_state:
+    st.session_state.main_page=st.session_state.pop('home_target')
+page=st.sidebar.radio('Навигация',['🏠 Главная','📚 Мои задания','🧠 AI-анализ','🗓️ Расписание'],key='main_page')
 
 if page=='🏠 Главная':
     busy_today=sum(float(t['hours']) for t in pending() if days_left(t)<=1)>4
@@ -135,14 +156,34 @@ if page=='🏠 Главная':
     pixel_card('Привет! Я Пиксель 👋', st.session_state.pixel_splash, busy_today)
     tasks=st.session_state.tasks
     done=sum(bool(t.get('done')) for t in tasks)
-    cols=st.columns(4)
-    for col,label,value in zip(cols,['📚 Задания','✅ Выполнено','📌 Осталось','✨ Прогресс'],[len(tasks),done,len(tasks)-done,f'{done/len(tasks)*100:.0f}%' if tasks else '0%']): col.metric(label,value)
+    stats=[('📚','Задания',len(tasks)),('✅','Выполнено',done),('📌','Осталось',len(tasks)-done),('✨','Прогресс',f'{done/len(tasks)*100:.0f}%' if tasks else '0%')]
+    st.markdown('<div class="home-stats">'+''.join('<div class="home-stat"><div class="emoji">'+icon+'</div><div class="value">'+str(value)+'</div><div class="caption">'+label+'</div></div>' for icon,label,value in stats)+'</div>',unsafe_allow_html=True)
     st.progress(done/len(tasks) if tasks else 0)
-    st.subheader('Что делать в первую очередь')
-    for t in ranked()[:5]:
-        d=days_left(t)
-        st.info(f"{LEVEL[priority(t)]} · **{t['name']}** ({t['subject']}) · {('просрочено на '+str(-d)+' дн.') if d<0 else ('осталось '+str(d)+' дн.')} · {t['hours']} ч")
-    if not pending(): st.success('Добавь первое задание или все задачи уже выполнены!')
+    upcoming=ranked()[:5]
+    task_cards=[]
+    for t in upcoming:
+        remaining=days_left(t)
+        timing='Просрочено' if remaining<0 else 'Сегодня' if remaining==0 else f'Через {remaining} дн.'
+        task_cards.append('<div class="home-task"><span class="home-chip">'+html_escape(LEVEL[priority(t)])+'</span><strong>📘 '+html_escape(t['name'])+'</strong><div class="meta">'+html_escape(t['subject'])+' · '+timing+' · '+f"{float(t['hours']):g} ч"+'</div></div>')
+    if not task_cards:
+        task_cards=['<div class="home-task">✨ Всё выполнено! Добавь новое задание.</div>']
+    today=date.today()
+    deadline_dates={date.fromisoformat(t['deadline']) for t in pending()}
+    calendar_cells=[]
+    for offset in range(7):
+        day=today+timedelta(days=offset)
+        cls='day'+(' today' if offset==0 else '')+(' deadline' if day in deadline_dates else '')
+        calendar_cells.append('<div class="'+cls+'"><small>'+['Пн','Вт','Ср','Чт','Пт','Сб','Вс'][day.weekday()]+'</small><br>'+str(day.day)+'</div>')
+    st.markdown('<div class="home-layout"><section class="home-panel"><h3>📋 Ближайшие задания</h3>'+''.join(task_cards)+'</section><section class="home-panel"><h3>📅 Дедлайны на 7 дней</h3><div class="home-calendar">'+''.join(calendar_cells)+'</div><div class="home-legend">🟣 Сегодня · розовая рамка — дедлайн</div><div class="home-legend">Учебное расписание доступно в разделе «Расписание».</div></section></div>',unsafe_allow_html=True)
+    c1,c2=st.columns(2)
+    with c1:
+        if st.button('➕ Добавить задание',use_container_width=True,type='primary',key='home_add'):
+            st.session_state.home_target='📚 Мои задания'
+            st.rerun()
+    with c2:
+        if st.button('🗓️ Открыть расписание',use_container_width=True,key='home_schedule'):
+            st.session_state.home_target='🗓️ Расписание'
+            st.rerun()
 
 elif page=='📚 Мои задания':
     st.title('📚 Мои задания')
