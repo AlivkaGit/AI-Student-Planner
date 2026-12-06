@@ -135,10 +135,15 @@ elif page=='🗓️ Расписание':
     per_day=st.slider('Максимум часов учёбы в день',1,12,3)
     horizon=st.slider('На сколько дней составить план?',1,30,14)
     prefer_weekends=st.checkbox('🌿 По возможности отдыхать в субботу и воскресенье',value=True)
+    allow_overload=st.checkbox('⚡ Разрешить интенсивный режим при нехватке времени (до 10 ч/день)',value=False,help='Без согласия планировщик никогда не превышает выбранный лимит часов.')
     tasks=ranked()
     if tasks:
-        df,unplanned=build_schedule(tasks,per_day,horizon,prefer_weekends=prefer_weekends)
-        st.caption('Планировщик распределяет занятия по срокам, автоматически добавляет интервальные повторения после изучения темы и по возможности бережёт выходные. При близком дедлайне отдых может быть сокращён.')
+        df,unplanned,details=build_schedule(tasks,per_day,horizon,prefer_weekends=prefer_weekends,allow_overload=allow_overload,return_details=True)
+        for message in details['recommendations']:
+            st.warning('⚠️ '+message)
+        for message in details['warnings']:
+            st.warning(message)
+        st.caption('План учитывает сложность, дедлайны, несколько предметов в день и интервальные повторения. При срочных сроках отдых сокращается. Лимит времени превышается только при вашем разрешении.')
         study_days=int(df.loc[df['Часов']>0,'Дата'].nunique())
         rest_days=horizon-study_days
         c1,c2,c3=st.columns(3)
@@ -153,7 +158,7 @@ elif page=='🗓️ Расписание':
                            mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                            type='primary')
         if unplanned:
-            st.warning('Не удалось полностью распределить до дедлайна или в выбранном периоде: '+', '.join(unplanned)+'. Увеличь лимит часов или период. Для срочных задач могут понадобиться выходные.')
+            st.error(f"Осталось нераспределёнными {details['unplanned_hours']:g} ч основного изучения. План частичный; увеличь доступные часы, период или пересмотри дедлайны.")
     else:
         st.info('Добавь задания для создания расписания.')
     st.caption('Расписание создаёт алгоритм с учётом дедлайнов и отдыха; Random Forest отдельно оценивает приоритеты задач.')
