@@ -9,7 +9,7 @@ STEMS = {0: "понедельник", 1: "вторник", 2: "сред", 3: "ч
          4: "пятниц", 5: "суббот", 6: "воскресень"}
 NUMBERS = {"ноль": 0, "один": 1, "одного": 1, "одну": 1, "два": 2, "двух": 2,
            "две": 2, "три": 3, "четыре": 4, "пять": 5, "шесть": 6,
-           "семь": 7, "восемь": 8, "девять": 9, "десять": 10, "двенадцать": 12}
+           "семь": 7, "восемь": 8, "девять": 9, "десять": 10, "одиннадцать": 11, "двенадцать": 12, "пятнадцать": 15, "двадцать": 20, "тридцать": 30, "сорок": 40, "сорок пять": 45, "пятьдесят": 50}
 
 def interpret(message):
     s = message.lower().replace("ё", "е")
@@ -71,14 +71,24 @@ def parse_calendar_dates(message, today=None):
     return sorted(result)
 
 def parse_hours(message):
-    """Return explicit daily-hour limit, including 'вообще не учиться'."""
+    """Parse a daily duration in hours; preserve arbitrary minute precision."""
     s = message.lower().replace("ё", "е")
     if re.search(r"вообще не (?:хочу )?уч|полностью отдых|совсем не уч|ноль час|без учебы", s):
         return 0.0
-    pattern = r"(?<!\d)(\d+(?:[.,]\d+)?|" + "|".join(NUMBERS) + r")\s*(?:час(?:а|ов)?|ч\b)"
-    m = re.search(pattern, s)
-    if not m:
+    if re.search(r"полтора\s+час", s):
+        return 1.5
+    if re.search(r"полчас", s):
+        return 0.5
+    if re.search(r"час\s+с\s+четвертью", s):
+        return 1.25
+    number = r"(?:\d+(?:[.,]\d+)?|" + "|".join(sorted(NUMBERS, key=len, reverse=True)) + r")"
+    units = r"(?:минут\w*|мин\.?|час\w*|ч\.?)"
+    matches = list(re.finditer(r"(?<!\w)(" + number + r")\s*(" + units + r")", s))
+    if not matches:
         return None
-    raw = m.group(1)
-    val = float(raw.replace(",", ".")) if raw[0].isdigit() else float(NUMBERS[raw])
-    return val if 0 <= val <= 12 else None
+    total = 0.0
+    for match in matches:
+        raw, unit = match.groups()
+        amount = float(raw.replace(",", ".")) if raw[0].isdigit() else float(NUMBERS[raw])
+        total += amount / 60 if unit.startswith("мин") else amount
+    return total if 0 <= total <= 24 else None
