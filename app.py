@@ -264,8 +264,7 @@ elif page=='📚 Мои задания':
     with st.form('add',clear_on_submit=True):
         name=st.text_input('Название задания')
         subject=st.text_input('Предмет')
-        specify_start=st.checkbox('Указать дату начала (необязательно)',value=False)
-        task_start=st.date_input('С',value=date.today()) if specify_start else date.today()
+        task_start=st.date_input('С',value=date.today())
         deadline=st.date_input('По (дедлайн)',value=date.today()+timedelta(days=3))
         difficulty=st.slider('Сложность',1,5,3)
         hours=st.number_input('Необходимое время (часы)',min_value=.5,max_value=100.,value=2.,step=.5)
@@ -282,8 +281,7 @@ elif page=='📚 Мои задания':
             with st.form('edit_'+t['id']):
                 n=st.text_input('Название',value=t['name'])
                 s=st.text_input('Предмет',value=t['subject'])
-                edit_start=st.checkbox('Указать дату начала',value=bool(t.get('start_date')))
-                sd=st.date_input('С',value=date.fromisoformat(t['start_date']) if t.get('start_date') else date.today()) if edit_start else date.today()
+                sd=st.date_input('С',value=date.fromisoformat(t['start_date']) if t.get('start_date') else date.today())
                 d=st.date_input('По (дедлайн)',value=date.fromisoformat(t['deadline']))
                 dif=st.slider('Сложность',1,5,int(t['difficulty']))
                 h=st.number_input('Часы',min_value=.5,max_value=100.,value=float(t['hours']),step=.5)
@@ -295,7 +293,7 @@ elif page=='📚 Мои задания':
                     if sd > d:
                         st.error('Дата «С» не может быть позже даты «По».')
                     elif n.strip() and s.strip():
-                        t.update(name=n.strip(),subject=s.strip(),start_date=sd.isoformat() if edit_start else None,deadline=d.isoformat(),difficulty=dif,hours=float(h),done=done)
+                        t.update(name=n.strip(),subject=s.strip(),start_date=sd.isoformat(),deadline=d.isoformat(),difficulty=dif,hours=float(h),done=done)
                         save();st.rerun()
                     else: st.error('Название и предмет обязательны.')
                 if delete:
