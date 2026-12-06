@@ -41,16 +41,53 @@ def build_schedule(tasks, hours_per_day, horizon, today=None, prefer_weekends=Tr
             assigned[chosen].append((task, chunk))
             remaining[task["id"]] -= chunk
             capacity[chosen] -= chunk
+    # Add short spaced reviews after the final study session of each completed task.
+    # Reviews are suggestions, not proof that the student has forgotten anything.
+    reviews = {d: [] for d in dates}
+    for task in ordered:
+        if remaining[task["id"]] > 0.001:
+            continue
+        studied = [d for d in dates if any(t["id"] == task["id"] for t, _ in assigned[d])]
+        if not studied:
+            continue
+        finished = max(studied)
+        deadline = date.fromisoformat(task["deadline"])
+        # The plan may end before the deadline; do not schedule reviews beyond it.
+        final_day = min(deadline, dates[-1])
+        previous = finished
+        for gap in (3, 7, 14, 21, 30):
+            target = finished + timedelta(days=gap)
+            if target > final_day:
+                break
+            candidates = [d for d in dates if previous < d <= final_day
+                          and abs((d-target).days) <= 2 and capacity[d] >= 0.25]
+            if not candidates:
+                continue
+            # Prefer a weekday, but a weekend review is better than no review.
+            chosen = min(candidates, key=lambda d: (
+                abs((d-target).days) * 2 + (2 if prefer_weekends and d.weekday() >= 5 else 0)
+                + (float(hours_per_day)-capacity[d]) / max(float(hours_per_day), 0.5)))
+            minutes = min(0.5 if gap >= 14 else 0.25, capacity[chosen])
+            reviews[chosen].append((task, minutes))
+            capacity[chosen] -= minutes
+            previous = chosen
     rows = []
+    weekdays = ["Понедельник", "Вторник", "Среда", "Четверг",
+                "Пятница", "Суббота", "Воскресенье"]
     for d in dates:
-        if not assigned[d]:
-            rows.append({"Дата": d, "День": d.strftime("%A"), "Статус": "🌿 Отдых",
+        if not assigned[d] and not reviews[d]:
+            rows.append({"Дата": d, "День": weekdays[d.weekday()], "Статус": "🌿 Отдых",
                          "Задание": "Свободный день", "Предмет": "", "Часов": 0.0, "Дедлайн": ""})
         else:
             for task, hours in assigned[d]:
                 rows.append({"Дата": d, "День": d.strftime("%A"), "Статус": "📚 Учёба",
                              "Задание": task["name"], "Предмет": task["subject"],
                              "Часов": round(hours, 2), "Дедлайн": task["deadline"]})
+        for task, hours in reviews[d]:
+            rows.append({"Дата": d, "День": weekdays[d.weekday()], "Статус": "🔁 Повторение",
+                         "Задание": "Повторение: " + task["name"],
+                         "Предмет": task["subject"], "Часов": round(hours, 2),
+                         "Дедлайн": task["deadline"]})
     return pd.DataFrame(rows), [t["name"] for t in tasks if remaining[t["id"]] > 0.001]
 
 def export_excel(df):
@@ -74,7 +111,8 @@ def export_excel(df):
             cell.alignment = Alignment(horizontal="center")
         for row in ws.iter_rows(min_row=4):
             is_rest = row[2].value == "🌿 Отдых"
-            bg = "DDF4E4" if is_rest else ("F1F5FA" if row[0].row % 2 == 0 else "FFFFFF")
+            is_review = row[2].value == "🔁 Повторение"
+            bg = "DDF4E4" if is_rest else ("FFF0C8" if is_review else ("F1F5FA" if row[0].row % 2 == 0 else "FFFFFF"))
             for cell in row:
                 cell.fill = PatternFill("solid", fgColor=bg)
                 cell.alignment = Alignment(vertical="center", wrap_text=True)
