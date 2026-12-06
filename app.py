@@ -372,6 +372,9 @@ elif page=='🗓️ Расписание':
     else:
         horizon=st.slider('📆 Дней в плане',1,365,14,key='plan_horizon')
     default_end=date.today()+timedelta(days=horizon-1)
+    # A persisted date_input key otherwise keeps the old end date after a new task is added.
+    if auto_horizon and tasks:
+        st.session_state['plan_end']=max(st.session_state.get('plan_start',date.today()),default_end)
     if 'blocked_days' not in st.session_state:
         st.session_state.blocked_days=[]
     with st.expander('⚙️ Даты и выходные',expanded=False):
