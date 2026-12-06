@@ -141,14 +141,32 @@ elif page=='🗓️ Расписание':
         st.info(f'Расписание до {last_deadline:%d.%m.%Y} — {horizon} дн. (максимум 365 дней).')
     else:
         horizon=st.slider('На сколько дней составить план?',1,365,14)
+    st.subheader('📆 Когда можно заниматься')
+    start_date=st.date_input('Первый доступный день',value=date.today(),min_value=date.today())
+    default_end=date.today()+timedelta(days=horizon-1)
+    end_date=st.date_input('Последний доступный день',value=max(start_date,default_end),min_value=start_date)
+    blocked_text=st.text_input('Недоступные даты (необязательно)',placeholder='2026-12-10, 2026-12-15',help='Укажите отдельные дни, когда нельзя заниматься, через запятую в формате ГГГГ-ММ-ДД.')
+    blocked_dates=[]
+    bad_dates=[]
+    for part in blocked_text.split(','):
+        part=part.strip()
+        if part:
+            try:
+                blocked_dates.append(date.fromisoformat(part))
+            except ValueError:
+                bad_dates.append(part)
+    if bad_dates:
+        st.error('Некорректные даты: '+', '.join(bad_dates))
+    if end_date < default_end:
+        st.info('Подготовка закончится раньше последнего дедлайна. Планировщик постарается завершить задания до выбранной даты.')
     prefer_weekends=st.checkbox('🌿 По возможности отдыхать в субботу и воскресенье',value=True)
-    if tasks:
+    if tasks and not bad_dates:
         regular, regular_missing, regular_info = build_schedule(
             tasks, per_day, horizon, prefer_weekends=prefer_weekends,
-            allow_overload=False, return_details=True)
+            allow_overload=False, return_details=True, start_date=start_date, end_date=end_date, blocked_dates=blocked_dates)
         smart, smart_missing, smart_info = build_schedule(
             tasks, per_day, horizon, prefer_weekends=prefer_weekends,
-            allow_overload=True, return_details=True)
+            allow_overload=True, return_details=True, start_date=start_date, end_date=end_date, blocked_dates=blocked_dates)
         st.caption('Два варианта: по вашему лимиту и оптимизированный с возможным увеличением нагрузки. Оба можно скачать отдельно.')
         tab1, tab2 = st.tabs(['👤 Мой режим', '🧠 Оптимизированный план'])
         for tab, df, missing, details, name, filename in [
