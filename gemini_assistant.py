@@ -1,0 +1,46 @@
+"""Optional Gemini conversation for Arunaz. No API key is stored in source control."""
+import json
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError, URLError
+
+MODEL = "gemini-2.5-flash"
+
+def ask_gemini(messages, api_key):
+    """Return a helpful Russian reply, or raise a human-readable error."""
+    if not api_key:
+        raise ValueError("Ключ Gemini не настроен в Streamlit Secrets.")
+    history = [
+        {"role": "model" if item.get("role") == "assistant" else "user",
+         "parts": [{"text": str(item.get("content", ""))[:4000]}]}
+        for item in messages[-12:] if item.get("role") in ("assistant", "user")
+    ]
+    payload = {
+        "systemInstruction": {"parts": [{"text":
+            "Ты Аруназ, дружелюбный текстовый учебный помощник приложения AI Student Planner 2.0. "
+            "Отвечай на русском кратко и по делу. Помогай объяснять учебные темы и планировать занятия. "
+            "Ты не можешь самостоятельно менять расписание. Изменения выполняет приложение только "
+            "после предварительного просмотра и явного подтверждения пользователя. "
+            "Не утверждай, что расписание изменено, если приложение этого не подтвердило."}]},
+        "contents": history,
+        "generationConfig": {"temperature": 0.5, "maxOutputTokens": 700},
+    }
+    url = "https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent"
+    request = Request(url, data=json.dumps(payload).encode("utf-8"),
+                      headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+                      method="POST")
+    try:
+        with urlopen(request, timeout=18) as response:
+            data = json.load(response)
+    except HTTPError as exc:
+        if exc.code in (400, 403):
+            raise RuntimeError("Gemini отклонил запрос. Проверь API-ключ и доступ к модели.") from exc
+        if exc.code == 429:
+            raise RuntimeError("Лимит запросов Gemini исчерпан. Попробуй позже.") from exc
+        raise RuntimeError("Gemini временно недоступен (HTTP " + str(exc.code) + ").") from exc
+    except (URLError, TimeoutError) as exc:
+        raise RuntimeError("Не удалось связаться с Gemini. Попробуй позже.") from exc
+    parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+    answer = "".join(part.get("text", "") for part in parts).strip()
+    if not answer:
+        raise RuntimeError("Gemini не вернул текстовый ответ.")
+    return answer
