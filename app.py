@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import streamlit as st
-from sklearn.ensemble import RandomForestClassifier
+from ai_engine import FEATURE_NAMES, LEVELS, load_feedback, add_feedback, train_model, explain
 
 st.set_page_config(page_title='AI Student Planner 2.0', page_icon='🎓', layout='wide')
 DATA = Path(__file__).with_name('tasks.json')
@@ -27,26 +27,15 @@ def days_left(t): return (date.fromisoformat(t['deadline'])-date.today()).days
 def features(t): return [max(-10,min(90,days_left(t))),int(t['difficulty']),float(t['hours'])]
 
 @st.cache_resource
-def get_model():
-    rng=np.random.default_rng(42)
-    days=rng.integers(-5,61,1800)
-    diff=rng.integers(1,6,1800)
-    hours=rng.uniform(.5,15,1800)
-    urgency=np.where(days<=0,55,np.where(days<=2,45,np.where(days<=7,30,np.where(days<=14,15,0))))
-    scores=urgency+diff*7+np.minimum(hours,12)*2
-    labels=np.where(scores>=73,2,np.where(scores>=47,1,0))
-    X=np.column_stack((days,diff,hours))
-    model=RandomForestClassifier(n_estimators=120,max_depth=9,random_state=42)
-    model.fit(X,labels)
-    return model
+def get_model(feedback_json):
+    return train_model(json.loads(feedback_json))
 
-MODEL=get_model()
-LEVEL={0:'🟢 Низкий',1:'🟠 Средний',2:'🔴 Высокий'}
+feedback = load_feedback()
+MODEL, REAL_MODE = get_model(json.dumps(feedback, sort_keys=True))
+LEVEL = LEVELS
 
 def priority(t):
-    label=int(MODEL.predict([features(t)])[0])
-    days=days_left(t)
-    if days<0: label=2
+    label, _, _ = explain(MODEL, features(t), days_left(t))
     return label
 
 def pending(): return [t for t in st.session_state.tasks if not t.get('done',False)]
@@ -115,6 +104,25 @@ elif page=='🧠 AI-анализ':
             rows.append({'Задание':t['name'],'Предмет':t['subject'],'Дедлайн':t['deadline'],'Дней осталось':days_left(t),'Сложность':t['difficulty'],'Часы':t['hours'],'Приоритет':LEVEL[priority(t)]})
         df=pd.DataFrame(rows)
         st.dataframe(df,use_container_width=True,hide_index=True)
+        st.subheader('🔍 Почему ИИ выбрал этот приоритет')
+        selected_name = st.selectbox('Выбери задание для объяснения', [t['name'] + ' · ' + t['id'] for t in tasks])
+        selected = next(t for t in tasks if t['id'] == selected_name.rsplit(' · ', 1)[-1])
+        predicted, confidence, reasons = explain(MODEL, features(selected), days_left(selected))
+        st.write(f"**Прогноз:** {LEVEL[predicted]}")
+        st.write(f"**Уверенность модели:** {confidence:.0%} (вероятность класса по деревьям, не гарантия правильности)")
+        st.write(f"**Факторы:** {reasons}. Это понятное описание входных признаков, а не точное объяснение внутренней логики модели.")
+        st.caption('Модель: Random Forest (120 деревьев). ' + ('Обучена на пользовательских оценках.' if REAL_MODE else 'Демонстрационный режим: обучена на синтетических примерах по правилам.'))
+        st.write('Важность признаков в модели:')
+        st.bar_chart(pd.Series(MODEL.feature_importances_, index=FEATURE_NAMES))
+        with st.form('priority_feedback'):
+            corrected = st.selectbox('Какой приоритет правильный по твоему мнению?', [0, 1, 2], format_func=lambda x: LEVEL[x], index=predicted)
+            if st.form_submit_button('🧠 Сохранить оценку для обучения'):
+                try:
+                    add_feedback(features(selected), corrected)
+                    st.success('Оценка сохранена. После 12 оценок с минимум двумя классами модель переключится на обучение по ним.')
+                    st.rerun()
+                except OSError as error:
+                    st.error(f'Не удалось сохранить оценку: {error}')
         st.subheader('Количество задач по приоритетам')
         st.bar_chart(df['Приоритет'].value_counts())
         first=tasks[0]
