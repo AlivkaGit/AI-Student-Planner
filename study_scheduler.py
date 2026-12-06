@@ -21,7 +21,7 @@ def _add(rows, day, status, task, hours, title=None):
                  "Часов": round(hours, 3), "Дедлайн": str(task["deadline"])})
 
 def build_schedule(tasks, hours_per_day, horizon, today=None, prefer_weekends=True,
-                   allow_overload=False, return_details=False, start_date=None, end_date=None, blocked_dates=None):
+                   allow_overload=False, return_details=False, start_date=None, end_date=None, blocked_dates=None, daily_limits=None):
     """Build a best-effort schedule. Never exceed stated hours unless explicitly allowed.
 
     Task hours represent primary study, not reviews. Extra review time is reserved
@@ -31,6 +31,9 @@ def build_schedule(tasks, hours_per_day, horizon, today=None, prefer_weekends=Tr
     start_date = max(today, start_date or today)
     end_date = min(today + timedelta(days=horizon-1), end_date or today + timedelta(days=horizon-1))
     blocked_dates = set(blocked_dates or [])
+    daily_limits = daily_limits or {}
+    def capacity(d):
+        return 0.0 if d in blocked_dates else max(0.0, float(daily_limits.get(d.weekday(), hours_per_day)))
     dates = [start_date + timedelta(days=i) for i in range(max(0, (end_date-start_date).days+1))]
     workable = [d for d in dates if d not in blocked_dates]
     normal_limit = float(hours_per_day)
@@ -49,7 +52,7 @@ def build_schedule(tasks, hours_per_day, horizon, today=None, prefer_weekends=Tr
         due = [t for t in ordered if _deadline(t) <= deadline]
         available_days = sum(d <= deadline for d in workable)
         required = sum(float(t["hours"]) for t in due)
-        if required > normal_limit * available_days + 1e-6:
+        if required > sum(capacity(d) for d in workable if d <= deadline) + 1e-6:
             needed = required / max(1, available_days)
             recommendations.append(
                 f"До {deadline.isoformat()} нужно {required:g} ч изучения за {available_days} дн. "
@@ -78,7 +81,7 @@ def build_schedule(tasks, hours_per_day, horizon, today=None, prefer_weekends=Tr
     # Work in chronological order. Difficult subjects get earlier starts,
     # but the cumulative demand of near deadlines controls urgency.
     for day in workable:
-        available = daily_limit
+        available = min(daily_limit, capacity(day))
         # Avoid using the entire limit when there is enough slack.
         active = [t for t in ordered if remaining[t["id"]] > 0.001 and _task_start(t, today) <= day <= _deadline(t)]
         if not active:
@@ -142,7 +145,7 @@ def build_schedule(tasks, hours_per_day, horizon, today=None, prefer_weekends=Tr
             choices = [d for d in dates if first < d <= deadline
                        and d not in blocked_dates
                        and abs((d-target).days) <= 2
-                       and used[d] + duration <= daily_limit + 1e-8]
+                       and used[d] + duration <= min(daily_limit, capacity(d)) + 1e-8]
             if not choices:
                 continue
             chosen = min(choices, key=lambda d: (
