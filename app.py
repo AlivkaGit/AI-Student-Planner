@@ -134,6 +134,8 @@ if "_browser_loaded" not in st.session_state:
             if key in ("plan_start", "plan_end") and isinstance(value, str):
                 value = date.fromisoformat(value)
             st.session_state[key] = value
+    if isinstance(st.session_state.get('arunaz_limits'), dict):
+        st.session_state.arunaz_limits = {int(k): float(v) for k,v in st.session_state.arunaz_limits.items()}
     st.session_state._browser_loaded = True
     st.rerun()
 
