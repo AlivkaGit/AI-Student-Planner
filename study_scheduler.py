@@ -57,7 +57,7 @@ def build_schedule(tasks, hours_per_day, horizon, today=None, prefer_weekends=Tr
             min((deadline - today).days + 1, horizon)
             for deadline in {_deadline(t) for t in ordered if _deadline(t) >= today}
         ])
-        daily_limit = min(10.0, max(normal_limit, math.ceil(needed * 2) / 2))
+        daily_limit = min(10.0, max(normal_limit, math.ceil(needed * 1.35 * 2) / 2))
         if daily_limit > normal_limit:
             warnings.append(f"Интенсивный режим: лимит повышен до {daily_limit:g} ч/день по вашему выбору.")
     else:
@@ -75,7 +75,7 @@ def build_schedule(tasks, hours_per_day, horizon, today=None, prefer_weekends=Tr
         total_due = sum(remaining[t["id"]] for t in active)
         days_to_last = max(1, (min(latest, max(_deadline(t) for t in active)) - day).days + 1)
         average = total_due / days_to_last
-        imminent = any(_deadline(t) <= day + timedelta(days=2) for t in active)
+        imminent = any(_deadline(t) <= day + timedelta(days=3) for t in active)
         weekend = day.weekday() >= 5
         if weekend and prefer_weekends and not imminent and average < daily_limit * .8:
             continue
