@@ -36,7 +36,7 @@ div[data-testid="stExpander"],div[data-testid="stForm"] {border-color:#40365d;bo
 
 def pixel_card(title, message, busy=False):
     mood='busy' if busy else ''
-    st.markdown(f"""<div class="pixel-hero"><div><h2>{title}</h2><p class="pixel-tip">{message}</p></div><div class="pixel-face {mood}" role="img" aria-label="Пиксель, {'устал' if busy else 'улыбается'}"><span class="smile"></span></div></div>""",unsafe_allow_html=True)
+    st.markdown(f"""<div class="pixel-hero"><div><h2>{title}</h2><p class="pixel-tip">{message}</p></div><div class="pixel-face {mood}" role="img" aria-label="Аруназ, {'устал' if busy else 'улыбается'}"><span class="smile"></span></div></div>""",unsafe_allow_html=True)
 
 
 st.markdown("""<style>
@@ -193,11 +193,11 @@ if page=='🏠 Главная':
         ]
         rare_phrases = [
             'Ошибка 404: мотивация не найдена 🤖',
-            'Пиксель рекомендует поспать. Дедлайн против 😴',
+            'Аруназ рекомендует поспать. Дедлайн против 😴',
             'Квест обновлён: пережить эту неделю 🎮',
         ]
         st.session_state.pixel_splash = random.choice(rare_phrases if random.random() < 0.08 else regular_phrases)
-    pixel_card('Привет! Я Пиксель 👋', st.session_state.pixel_splash, busy_today)
+    pixel_card('Привет! Я Аруназ 👋', st.session_state.pixel_splash, busy_today)
     tasks=st.session_state.tasks
     done=sum(bool(t.get('done')) for t in tasks)
     stats=[('📚','Задания',len(tasks)),('✅','Выполнено',done),('📌','Осталось',len(tasks)-done),('✨','Прогресс',f'{done/len(tasks)*100:.0f}%' if tasks else '0%')]
