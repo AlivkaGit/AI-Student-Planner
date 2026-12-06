@@ -9,6 +9,7 @@ import streamlit as st
 from ai_engine import FEATURE_NAMES, LEVELS, load_feedback, add_feedback, train_model, explain
 from study_scheduler import build_schedule, export_excel
 from arunaz_chat import interpret, explain_changes
+from gemini_assistant import ask_gemini
 
 st.set_page_config(page_title='AI Student Planner 2.0', page_icon='🎓', layout='wide')
 DATA = Path(__file__).with_name('tasks.json')
@@ -368,15 +369,18 @@ elif page=='🧠 AI-анализ':
     else: st.info('Добавь хотя бы одно невыполненное задание.')
 
 elif page=='💬 Аруназ':
-    st.title('💬 Аруназ — твой помощник по расписанию')
-    st.caption('Напиши, когда тебе удобно учиться. Я предложу изменения, а ты решишь, применять ли их.')
+    st.title('💬 Аруназ — твой учебный помощник')
+    st.caption('Общайся об учёбе или попроси изменить расписание. Любые изменения требуют подтверждения.')
+    gemini_key = st.secrets.get('GEMINI_API_KEY', '')
     st.info('Например: «Не хочу учиться по понедельникам, во вторник максимум 1 час, а в среду могу 5 часов».')
     if 'arunaz_messages' not in st.session_state:
         st.session_state.arunaz_messages = [{'role':'assistant','content':'Привет! Скажи, в какие дни тебе неудобно учиться или сколько часов ты можешь заниматься.'}]
     for m in st.session_state.arunaz_messages:
         with st.chat_message(m['role']):
             st.write(m['content'])
-    message = st.chat_input('Напиши пожелание по расписанию')
+    if not gemini_key:
+        st.caption('ℹ️ Gemini пока не подключён: обычные вопросы недоступны, но команды расписания работают. Для подключения добавь GEMINI_API_KEY в Streamlit Secrets.')
+    message = st.chat_input('Спроси Аруназ или попроси изменить расписание')
     if message:
         st.session_state.arunaz_messages.append({'role':'user','content':message})
         changes=interpret(message)
@@ -386,7 +390,13 @@ elif page=='💬 Аруназ':
             st.session_state.arunaz_proposal=candidate
             reply='Поняла пожелания: '+explain_changes(changes)+'. Ниже предварительное расписание. Изменения пока не сохранены.'
         else:
-            reply='Пока я понимаю просьбы вроде «не учиться по понедельникам» или «во вторник максимум 2 часа». Попробуй такую формулировку.'
+            if gemini_key:
+                try:
+                    reply=ask_gemini(st.session_state.arunaz_messages, gemini_key)
+                except (RuntimeError, ValueError) as exc:
+                    reply='Сейчас не удалось получить ответ Gemini: '+str(exc)
+            else:
+                reply='Могу изменить расписание: например, «не учиться по понедельникам» или «во вторник максимум 2 часа». Для свободного общения нужно подключить Gemini.'
         st.session_state.arunaz_messages.append({'role':'assistant','content':reply})
         st.rerun()
     if 'arunaz_proposal' in st.session_state:
