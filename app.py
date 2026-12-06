@@ -225,7 +225,7 @@ if page=='🏠 Главная':
         allow_overload=False, return_details=True, start_date=preview_start,
         end_date=preview_end, blocked_dates=preview_blocked)
     calendar_cells=[]
-    day_messages=[]
+    today_message=''
     for offset in range(7):
         day=today+timedelta(days=offset)
         cls='day'+(' today' if offset==0 else '')+(' deadline' if day in deadline_dates else '')
@@ -245,8 +245,9 @@ if page=='🏠 Главная':
         else:
             symbol,message='🌿','Можно отдохнуть'
         calendar_cells.append('<div class="'+cls+'"><small>'+['Пн','Вт','Ср','Чт','Пт','Сб','Вс'][day.weekday()]+'</small><br>'+str(day.day)+'<div class="home-day-icon">'+symbol+'</div></div>')
-        day_messages.append('<div class="home-day-note">'+symbol+' '+('Сегодня '+message.lower() if offset==0 else message)+'</div>')
-    st.markdown('<div class="home-layout"><section class="home-panel"><h3>📋 Ближайшие задания</h3>'+''.join(task_cards)+'</section><section class="home-panel"><h3>📅 План на 7 дней</h3><div class="home-calendar">'+''.join(calendar_cells)+'</div><div class="home-day-notes">'+''.join(day_messages)+'</div><div class="home-legend">Подробности — в разделе «Расписание».</div></section></div>',unsafe_allow_html=True)
+        if offset==0:
+            today_message='<div class="home-day-note">'+symbol+' Сегодня '+message.lower()+'</div>'
+    st.markdown('<div class="home-layout"><section class="home-panel"><h3>📋 Ближайшие задания</h3>'+''.join(task_cards)+'</section><section class="home-panel"><h3>📅 План на 7 дней</h3><div class="home-calendar">'+''.join(calendar_cells)+'</div><div class="home-day-notes">'+today_message+'</div><div class="home-legend">Подробности — в разделе «Расписание».</div></section></div>',unsafe_allow_html=True)
     c1,c2=st.columns(2)
     with c1:
         if st.button('➕ Добавить задание',use_container_width=True,type='primary',key='home_add'):
