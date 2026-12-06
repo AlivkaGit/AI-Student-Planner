@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 from ai_engine import FEATURE_NAMES, LEVELS, load_feedback, add_feedback, train_model, explain
+from study_scheduler import build_schedule, export_excel
 
 st.set_page_config(page_title='AI Student Planner 2.0', page_icon='🎓', layout='wide')
 DATA = Path(__file__).with_name('tasks.json')
@@ -131,28 +132,30 @@ elif page=='🧠 AI-анализ':
 
 elif page=='🗓️ Расписание':
     st.title('🗓️ Умное расписание')
-    per_day=st.slider('Сколько часов в день готов учиться?',1,12,3)
+    per_day=st.slider('Максимум часов учёбы в день',1,12,3)
     horizon=st.slider('На сколько дней составить план?',1,30,14)
+    prefer_weekends=st.checkbox('🌿 По возможности отдыхать в субботу и воскресенье',value=True)
     tasks=ranked()
-    remaining={t['id']:float(t['hours']) for t in tasks}
-    rows=[]
-    for offset in range(horizon):
-        current=date.today()+timedelta(days=offset)
-        capacity=float(per_day)
-        for t in tasks:
-            if capacity<=.001: break
-            if remaining[t['id']]<=.001: continue
-            if date.fromisoformat(t['deadline'])<current and days_left(t)>=0: continue
-            amount=min(capacity,remaining[t['id']])
-            rows.append({'Дата':current.isoformat(),'Задание':t['name'],'Предмет':t['subject'],'Часов':round(amount,2),'Дедлайн':t['deadline']})
-            remaining[t['id']]-=amount
-            capacity-=amount
-    if rows:
-        df=pd.DataFrame(rows)
+    if tasks:
+        df,unplanned=build_schedule(tasks,per_day,horizon,prefer_weekends=prefer_weekends)
+        st.caption('Планировщик распределяет занятия по срокам, оставляет свободные дни и по возможности бережёт выходные. При близком дедлайне отдых может быть сокращён.')
+        study_days=int(df.loc[df['Часов']>0,'Дата'].nunique())
+        rest_days=horizon-study_days
+        c1,c2,c3=st.columns(3)
+        c1.metric('Учебных дней',study_days)
+        c2.metric('Дней отдыха',rest_days)
+        c3.metric('Запланировано часов',f"{df['Часов'].sum():.1f}")
         st.dataframe(df,use_container_width=True,hide_index=True)
-        st.bar_chart(df.groupby('Дата')['Часов'].sum())
-        st.download_button('⬇️ Скачать расписание CSV',df.to_csv(index=False).encode('utf-8-sig'),'schedule.csv','text/csv')
-    else: st.info('Добавь задания для создания расписания.')
-    unplanned=[t['name'] for t in tasks if remaining[t['id']]>.001]
-    if unplanned: st.warning('Не удалось полностью распределить в выбранном периоде: '+', '.join(unplanned)+'. Увеличь количество часов или период планирования.')
-    st.caption('Алгоритм распределяет задачи по приоритету и дедлайну. Это эвристический планировщик, не оптимизационная нейросеть.')
+        chart=df.groupby('Дата',as_index=False)['Часов'].sum()
+        st.bar_chart(chart.set_index('Дата'))
+        st.download_button('📗 Скачать красивый Excel (.xlsx)',export_excel(df),
+                           file_name='study_plan.xlsx',
+                           mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                           type='primary')
+        st.download_button('⬇️ Скачать CSV для Excel',df.to_csv(index=False,sep=';').encode('utf-8-sig'),
+                           file_name='study_plan.csv',mime='text/csv')
+        if unplanned:
+            st.warning('Не удалось полностью распределить до дедлайна или в выбранном периоде: '+', '.join(unplanned)+'. Увеличь лимит часов или период. Для срочных задач могут понадобиться выходные.')
+    else:
+        st.info('Добавь задания для создания расписания.')
+    st.caption('Расписание создаёт алгоритм с учётом дедлайнов и отдыха; Random Forest отдельно оценивает приоритеты задач.')
