@@ -382,51 +382,79 @@ elif page=='💬 Аруназ':
         st.caption('ℹ️ Gemini пока не подключён: обычные вопросы недоступны, но команды расписания работают. Для подключения добавь GEMINI_API_KEY в Streamlit Secrets.')
     message = st.chat_input('Спроси Аруназ или попроси изменить расписание')
     if message:
+        import re
         st.session_state.arunaz_messages.append({'role':'user','content':message})
+        normalized = message.lower().replace('ё', 'е').strip()
         dates = parse_calendar_dates(message)
+        # Follow-up dates without month: "15 и 16 числа".
+        if not dates:
+            match = re.search(r'(?<!\\d)(\\d{1,2})\\s*(?:и|,)\\s*(\\d{1,2})\\s*(?:числа|чисел|число)', normalized)
+            if match:
+                today = date.today()
+                for day_number in (int(match.group(1)), int(match.group(2))):
+                    try:
+                        day = date(today.year, today.month, day_number)
+                        if day < today:
+                            month = today.month % 12 + 1
+                            year = today.year + (today.month == 12)
+                            day = date(year, month, day_number)
+                        dates.append(day.isoformat())
+                    except ValueError:
+                        pass
         hours = parse_hours(message)
         pending_dates = st.session_state.get('arunaz_pending_dates', [])
         if not dates and pending_dates:
             dates = pending_dates
         changes = {}
-        if dates:
-            if hours is None:
-                st.session_state.arunaz_pending_dates = dates
-                reply = 'Поняла даты: ' + ', '.join(dates) + '. Сколько максимум часов в каждый из этих дней? Например, «1 час», «2 часа» или «вообще не учиться».'
+        reply = None
+        proposal_exists = 'arunaz_proposal' in st.session_state
+        confirms = normalized in ('подтверждаю', 'ну подтверждаю', 'потверждаю', 'ну потверждаю', 'да подтверждаю', 'согласен', 'согласна', 'применяй', 'сохрани изменения')
+        if proposal_exists and confirms:
+            st.session_state.arunaz_limits = st.session_state.pop('arunaz_proposal')
+            st.session_state.pop('arunaz_pending_dates', None)
+            reply = 'Готово, ограничения сохранены. Открой «Расписание» — там обновлённый план.'
+        elif proposal_exists and normalized in ('отмена', 'отмени', 'не надо', 'отменить'):
+            st.session_state.pop('arunaz_proposal', None)
+            reply = 'Хорошо, ничего не меняю.'
+        elif dates and hours is None:
+            st.session_state.arunaz_pending_dates = dates
+            reply = 'Поняла: ' + ', '.join(date.fromisoformat(d).strftime('%d.%m') for d in dates) + '. Сколько минут или часов максимум хочешь учиться в эти дни? Например, 30 минут. Пока я ничего не меняла.'
+        elif dates and hours is not None:
+            if 0 < hours < 10 / 60 and not any(x in normalized for x in ('оставь', 'именно', 'все равно')):
+                st.session_state.arunaz_short_offer = {'dates': dates, 'hours': hours}
+                reply = f'{hours * 60:g} минут — совсем короткая сессия. Может, хотя бы 10 минут? Если хочешь оставить именно столько, скажи «оставь как есть».'
             else:
                 changes = {d: hours for d in dates}
                 st.session_state.pop('arunaz_pending_dates', None)
-        else:
-            weekly = interpret(message)
-            changes = {str(k): v for k, v in weekly.items()}
-        if changes and hours is not None and 0 < hours < 10 / 60 and not st.session_state.get('arunaz_short_confirmed'):
-            st.session_state.arunaz_short_offer = {'dates': dates, 'hours': hours}
-            st.session_state.arunaz_pending_dates = dates
-            changes = {}
-            reply = f'Это всего {hours * 60:g} мин в день. Может, попробуем хотя бы 10 минут? Если хочешь именно столько, скажи «оставь как есть».'
-        if st.session_state.get('arunaz_short_offer') and any(x in message.lower() for x in ('оставь как есть', 'оставь столько', 'именно столько', 'нет, оставь', 'нет оставь')):
+                st.session_state.pop('arunaz_short_offer', None)
+        elif st.session_state.get('arunaz_short_offer') and any(x in normalized for x in ('оставь как есть', 'оставь столько', 'именно столько')):
             offer = st.session_state.pop('arunaz_short_offer')
             changes = {d: offer['hours'] for d in offer['dates']}
             st.session_state.pop('arunaz_pending_dates', None)
-            st.session_state.arunaz_short_confirmed = True
+        elif not dates:
+            weekly = interpret(message)
+            changes = {str(k): v for k, v in weekly.items()}
         if changes:
-            st.session_state.pop('arunaz_short_confirmed', None)
             candidate = dict(st.session_state.get('arunaz_limits', {}))
             candidate.update(changes)
             st.session_state.arunaz_proposal = candidate
             description = '; '.join(
                 (k if '-' in k else ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'][int(k)])
-                + ': ' + ('отдых' if v == 0 else f'{v:g} ч максимум')
+                + ': ' + ('отдых' if v == 0 else f'{v * 60:g} мин максимум')
                 for k, v in sorted(changes.items()))
-            reply = 'Подготовила реальный предварительный план: ' + description + '. Проверь таблицу ниже и нажми «Подтвердить изменения».'
-        elif not dates and not st.session_state.get('arunaz_short_offer'):
-            if gemini_key:
+            reply = 'Предварительные ограничения: ' + description + '. Ниже появится реальное расписание. Можешь нажать «Подтвердить изменения» или написать «подтверждаю».'
+        if reply is None:
+            if st.session_state.get('arunaz_pending_dates'):
+                reply = 'Чтобы составить настоящий план, назови длительность: например, «30 минут» или «1 час». Пока изменений нет.'
+            elif proposal_exists:
+                reply = 'Предварительный план показан ниже. Напиши «подтверждаю», чтобы сохранить, или «отмени».'
+            elif gemini_key:
                 try:
                     reply = ask_gemini(st.session_state.arunaz_messages, gemini_key)
                 except (RuntimeError, ValueError) as exc:
                     reply = 'Сейчас не удалось получить ответ Gemini: ' + str(exc)
             else:
-                reply = 'Назови даты и часы, например: «15 и 16 декабря максимум 1 час».'
+                reply = 'Назови даты и часы, например: «15 и 16 декабря максимум 30 минут».'
         st.session_state.arunaz_messages.append({'role':'assistant','content':reply})
         st.rerun()
     if 'arunaz_proposal' in st.session_state:
