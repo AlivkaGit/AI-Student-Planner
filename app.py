@@ -399,7 +399,18 @@ elif page=='💬 Аруназ':
         else:
             weekly = interpret(message)
             changes = {str(k): v for k, v in weekly.items()}
+        if changes and hours is not None and 0 < hours < 10 / 60 and not st.session_state.get('arunaz_short_confirmed'):
+            st.session_state.arunaz_short_offer = {'dates': dates, 'hours': hours}
+            st.session_state.arunaz_pending_dates = dates
+            changes = {}
+            reply = f'Это всего {hours * 60:g} мин в день. Может, попробуем хотя бы 10 минут? Если хочешь именно столько, скажи «оставь как есть».'
+        if st.session_state.get('arunaz_short_offer') and any(x in message.lower() for x in ('оставь как есть', 'оставь столько', 'именно столько', 'нет, оставь', 'нет оставь')):
+            offer = st.session_state.pop('arunaz_short_offer')
+            changes = {d: offer['hours'] for d in offer['dates']}
+            st.session_state.pop('arunaz_pending_dates', None)
+            st.session_state.arunaz_short_confirmed = True
         if changes:
+            st.session_state.pop('arunaz_short_confirmed', None)
             candidate = dict(st.session_state.get('arunaz_limits', {}))
             candidate.update(changes)
             st.session_state.arunaz_proposal = candidate
@@ -408,7 +419,7 @@ elif page=='💬 Аруназ':
                 + ': ' + ('отдых' if v == 0 else f'{v:g} ч максимум')
                 for k, v in sorted(changes.items()))
             reply = 'Подготовила реальный предварительный план: ' + description + '. Проверь таблицу ниже и нажми «Подтвердить изменения».'
-        elif not dates:
+        elif not dates and not st.session_state.get('arunaz_short_offer'):
             if gemini_key:
                 try:
                     reply = ask_gemini(st.session_state.arunaz_messages, gemini_key)
