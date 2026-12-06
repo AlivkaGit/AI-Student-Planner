@@ -38,7 +38,7 @@ div[data-testid="stExpander"],div[data-testid="stForm"] {border-color:#40365d;bo
 
 def pixel_card(title, message, busy=False):
     mood='busy' if busy else ''
-    st.markdown(f"""<div class="pixel-hero"><div><h2>{title}</h2><p class="pixel-tip">{message}</p></div><div class="pixel-face {mood}" role="img" aria-label="Аруназ, {'устал' if busy else 'улыбается'}"><span class="smile"></span></div></div>""",unsafe_allow_html=True)
+    st.markdown(f"""<div class="pixel-hero"><div><h2>{title}</h2><p class="pixel-tip">{message}</p></div><div class="pixel-face {mood}" role="img" aria-label="Пиксель, {'устал' if busy else 'улыбается'}"><span class="smile"></span></div></div>""",unsafe_allow_html=True)
 
 
 st.markdown("""<style>
@@ -181,7 +181,7 @@ def ranked(): return sorted(pending(),key=lambda t:(-priority(t),days_left(t),-i
 st.sidebar.title('🎓 AI Planner')
 if 'home_target' in st.session_state:
     st.session_state.main_page=st.session_state.pop('home_target')
-page=st.sidebar.radio('Навигация',['🏠 Главная','📚 Мои задания','🧠 AI-анализ','🗓️ Расписание','💬 Аруназ'],key='main_page')
+page=st.sidebar.radio('Навигация',['🏠 Главная','📚 Мои задания','🧠 AI-анализ','🗓️ Расписание','💬 Пиксель'],key='main_page')
 
 if page=='🏠 Главная':
     busy_today=sum(float(t['hours']) for t in pending() if days_left(t)<=1)>4
@@ -200,13 +200,13 @@ if page=='🏠 Главная':
         ]
         rare_phrases = [
             'Ошибка 404: мотивация не найдена 🤖',
-            'Аруназ рекомендует поспать. Дедлайн против 😴',
+            'Пиксель рекомендует поспать. Дедлайн против 😴',
             'Квест обновлён: пережить эту неделю 🎮',
         ]
         st.session_state.pixel_splash = random.choice(rare_phrases if random.random() < 0.08 else regular_phrases)
-    pixel_card('Привет! Я Аруназ 👋', st.session_state.pixel_splash, busy_today)
-    if st.button('💬 Поговорить с Аруназ · изменить расписание', use_container_width=True, type='primary', key='open_arunaz'):
-        st.session_state.home_target='💬 Аруназ'
+    pixel_card('Привет! Я Пиксель 👋', st.session_state.pixel_splash, busy_today)
+    if st.button('💬 Поговорить с Пиксель · изменить расписание', use_container_width=True, type='primary', key='open_arunaz'):
+        st.session_state.home_target='💬 Пиксель'
         st.rerun()
     tasks=st.session_state.tasks
     done=sum(bool(t.get('done')) for t in tasks)
@@ -371,8 +371,8 @@ elif page=='🧠 AI-анализ':
         st.success(f"Рекомендуем начать с «{first['name']}» ({first['subject']}): приоритет {LEVEL[priority(first)]}, срок {first['deadline']}, примерно {first['hours']} ч.")
     else: st.info('Добавь хотя бы одно невыполненное задание.')
 
-elif page=='💬 Аруназ':
-    st.title('💬 Аруназ — твой помощник')
+elif page=='💬 Пиксель':
+    st.title('💬 Пиксель — твой помощник')
     st.caption('Можем просто поговорить или изменить учебный план. Изменения сохраняются только после подтверждения.')
     gemini_key = st.secrets.get('GEMINI_API_KEY', '')
     if 'arunaz_messages' not in st.session_state:
@@ -396,7 +396,7 @@ elif page=='💬 Аруназ':
             return_details=True, blocked_dates=st.session_state.get('blocked_days', []),
             daily_limits=limits)
 
-    message = st.chat_input('Напиши Аруназ...')
+    message = st.chat_input('Напиши Пиксель...')
     if message:
         st.session_state.arunaz_messages.append({'role': 'user', 'content': message})
         if gemini_key:
