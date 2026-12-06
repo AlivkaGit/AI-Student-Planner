@@ -75,6 +75,10 @@ st.markdown("""<style>
 .home-calendar .day.today{background:#7044bc;color:white;font-weight:800}
 .home-calendar .day.deadline{outline:1px solid #e67cba}
 .home-legend{font-size:.79rem;color:#bbb4dc;margin-top:13px}
+.home-day-icon{font-size:1.1rem;margin-top:5px}
+.home-day-notes{display:grid;gap:5px;margin-top:12px}
+.home-day-note{font-size:.8rem;color:#ddd6f6;padding:6px 9px;border-radius:8px;background:#272342}
+.home-day-note b{color:#bca8ff;margin-right:6px}
 @media(max-width:900px){.home-layout{grid-template-columns:1fr}.home-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:450px){.home-stat .value{font-size:1.45rem}.home-stat{padding:13px}.home-panel{padding:13px}}
 
@@ -209,12 +213,40 @@ if page=='🏠 Главная':
         task_cards=['<div class="home-task">✨ Всё выполнено! Добавь новое задание.</div>']
     today=date.today()
     deadline_dates={date.fromisoformat(t['deadline']) for t in pending()}
+    # Preview uses the same scheduler and saved settings as the full timetable.
+    preview_start=max(today,st.session_state.get('plan_start',today))
+    preview_end=max(preview_start,st.session_state.get('plan_end',today+timedelta(days=6)))
+    preview_end=max(preview_end,today+timedelta(days=6))
+    preview_horizon=max(7,(preview_end-today).days+1)
+    preview_blocked=st.session_state.get('blocked_days',[])
+    preview_df, _, _ = build_schedule(
+        ranked(), st.session_state.get('plan_hours',3), preview_horizon,
+        prefer_weekends=st.session_state.get('plan_weekends',True),
+        allow_overload=False, return_details=True, start_date=preview_start,
+        end_date=preview_end, blocked_dates=preview_blocked)
     calendar_cells=[]
+    day_messages=[]
     for offset in range(7):
         day=today+timedelta(days=offset)
         cls='day'+(' today' if offset==0 else '')+(' deadline' if day in deadline_dates else '')
-        calendar_cells.append('<div class="'+cls+'"><small>'+['Пн','Вт','Ср','Чт','Пт','Сб','Вс'][day.weekday()]+'</small><br>'+str(day.day)+'</div>')
-    st.markdown('<div class="home-layout"><section class="home-panel"><h3>📋 Ближайшие задания</h3>'+''.join(task_cards)+'</section><section class="home-panel"><h3>📅 Дедлайны на 7 дней</h3><div class="home-calendar">'+''.join(calendar_cells)+'</div><div class="home-legend">🟣 Сегодня · розовая рамка — дедлайн</div><div class="home-legend">Учебное расписание доступно в разделе «Расписание».</div></section></div>',unsafe_allow_html=True)
+        entries=preview_df[preview_df['Дата']==day] if not preview_df.empty else preview_df
+        statuses=entries['Статус'].astype(str).tolist() if not entries.empty else []
+        blocked=day in preview_blocked
+        study=any('Изучен' in x for x in statuses)
+        review=any('Повтор' in x for x in statuses)
+        if blocked:
+            symbol,message='⛔','Сегодня занятий нет'
+        elif study and review:
+            symbol,message='📚','Сегодня учёба и повторение'
+        elif study:
+            symbol,message='📚','Сегодня нужно поучиться'
+        elif review:
+            symbol,message='🔁','Сегодня повторяем материал'
+        else:
+            symbol,message='🌿','Сегодня можно отдохнуть'
+        calendar_cells.append('<div class="'+cls+'"><small>'+['Пн','Вт','Ср','Чт','Пт','Сб','Вс'][day.weekday()]+'</small><br>'+str(day.day)+'<div class="home-day-icon">'+symbol+'</div></div>')
+        day_messages.append('<div class="home-day-note"><b>'+day.strftime('%d.%m')+'</b> '+symbol+' '+message+'</div>')
+    st.markdown('<div class="home-layout"><section class="home-panel"><h3>📋 Ближайшие задания</h3>'+''.join(task_cards)+'</section><section class="home-panel"><h3>📅 План на 7 дней</h3><div class="home-calendar">'+''.join(calendar_cells)+'</div><div class="home-legend">🟣 Сегодня · розовая рамка — дедлайн задания</div><div class="home-day-notes">'+''.join(day_messages)+'</div><div class="home-legend">Подробности — в разделе «Расписание».</div></section></div>',unsafe_allow_html=True)
     c1,c2=st.columns(2)
     with c1:
         if st.button('➕ Добавить задание',use_container_width=True,type='primary',key='home_add'):
