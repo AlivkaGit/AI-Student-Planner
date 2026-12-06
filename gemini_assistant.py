@@ -3,7 +3,7 @@ import json
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
-MODEL = "gemini-2.5-flash"
+MODEL = "gemini-3.5-flash-lite"
 
 def ask_gemini(messages, api_key):
     """Return a helpful Russian reply, or raise a human-readable error."""
