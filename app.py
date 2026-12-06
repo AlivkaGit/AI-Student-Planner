@@ -8,6 +8,7 @@ import pandas as pd
 import streamlit as st
 from ai_engine import FEATURE_NAMES, LEVELS, load_feedback, add_feedback, train_model, explain
 from study_scheduler import build_schedule, export_excel
+from arunaz_chat import interpret, explain_changes
 
 st.set_page_config(page_title='AI Student Planner 2.0', page_icon='🎓', layout='wide')
 DATA = Path(__file__).with_name('tasks.json')
@@ -113,7 +114,7 @@ browser_storage = components.declare_component(
     "planner_browser_storage", path=str(Path(__file__).with_name("browser_storage"))
 )
 PREF_KEYS = ("plan_hours", "plan_auto_horizon", "plan_horizon", "plan_start",
-             "plan_end", "plan_weekends")
+             "plan_end", "plan_weekends", "arunaz_limits")
 if "_browser_loaded" not in st.session_state:
     result = browser_storage(mode="read", key="planner_storage", default=None)
     if result is None:
@@ -174,7 +175,7 @@ def ranked(): return sorted(pending(),key=lambda t:(-priority(t),days_left(t),-i
 st.sidebar.title('🎓 AI Planner')
 if 'home_target' in st.session_state:
     st.session_state.main_page=st.session_state.pop('home_target')
-page=st.sidebar.radio('Навигация',['🏠 Главная','📚 Мои задания','🧠 AI-анализ','🗓️ Расписание'],key='main_page')
+page=st.sidebar.radio('Навигация',['🏠 Главная','📚 Мои задания','🧠 AI-анализ','🗓️ Расписание','💬 Аруназ'],key='main_page')
 
 if page=='🏠 Главная':
     busy_today=sum(float(t['hours']) for t in pending() if days_left(t)<=1)>4
@@ -198,6 +199,9 @@ if page=='🏠 Главная':
         ]
         st.session_state.pixel_splash = random.choice(rare_phrases if random.random() < 0.08 else regular_phrases)
     pixel_card('Привет! Я Аруназ 👋', st.session_state.pixel_splash, busy_today)
+    if st.button('💬 Поговорить с Аруназ · изменить расписание', use_container_width=True, type='primary', key='open_arunaz'):
+        st.session_state.home_target='💬 Аруназ'
+        st.rerun()
     tasks=st.session_state.tasks
     done=sum(bool(t.get('done')) for t in tasks)
     stats=[('📚','Задания',len(tasks)),('✅','Выполнено',done),('📌','Осталось',len(tasks)-done),('✨','Прогресс',f'{done/len(tasks)*100:.0f}%' if tasks else '0%')]
@@ -223,7 +227,7 @@ if page=='🏠 Главная':
         ranked(), st.session_state.get('plan_hours',3), preview_horizon,
         prefer_weekends=st.session_state.get('plan_weekends',True),
         allow_overload=False, return_details=True, start_date=preview_start,
-        end_date=preview_end, blocked_dates=preview_blocked)
+        end_date=preview_end, blocked_dates=preview_blocked, daily_limits=st.session_state.get('arunaz_limits',{}))
     calendar_cells=[]
     today_message=''
     for offset in range(7):
@@ -361,6 +365,63 @@ elif page=='🧠 AI-анализ':
         st.success(f"Рекомендуем начать с «{first['name']}» ({first['subject']}): приоритет {LEVEL[priority(first)]}, срок {first['deadline']}, примерно {first['hours']} ч.")
     else: st.info('Добавь хотя бы одно невыполненное задание.')
 
+elif page=='💬 Аруназ':
+    st.title('💬 Аруназ — твой помощник по расписанию')
+    st.caption('Напиши, когда тебе удобно учиться. Я предложу изменения, а ты решишь, применять ли их.')
+    st.info('Например: «Не хочу учиться по понедельникам, во вторник максимум 1 час, а в среду могу 5 часов».')
+    if 'arunaz_messages' not in st.session_state:
+        st.session_state.arunaz_messages = [{'role':'assistant','content':'Привет! Скажи, в какие дни тебе неудобно учиться или сколько часов ты можешь заниматься.'}]
+    for m in st.session_state.arunaz_messages:
+        with st.chat_message(m['role']):
+            st.write(m['content'])
+    message = st.chat_input('Напиши пожелание по расписанию')
+    if message:
+        st.session_state.arunaz_messages.append({'role':'user','content':message})
+        changes=interpret(message)
+        if changes:
+            candidate=dict(st.session_state.get('arunaz_limits',{}))
+            candidate.update(changes)
+            st.session_state.arunaz_proposal=candidate
+            reply='Поняла пожелания: '+explain_changes(changes)+'. Ниже предварительное расписание. Изменения пока не сохранены.'
+        else:
+            reply='Пока я понимаю просьбы вроде «не учиться по понедельникам» или «во вторник максимум 2 часа». Попробуй такую формулировку.'
+        st.session_state.arunaz_messages.append({'role':'assistant','content':reply})
+        st.rerun()
+    if 'arunaz_proposal' in st.session_state:
+        limits=st.session_state.arunaz_proposal
+        tasks=ranked()
+        if tasks:
+            today=date.today()
+            end=max(today,max(date.fromisoformat(t['deadline']) for t in tasks))
+            horizon=min(365,(end-today).days+1)
+            blocked=st.session_state.get('blocked_days',[])
+            proposal, missing, details=build_schedule(tasks,st.session_state.get('plan_hours',3),horizon,
+                prefer_weekends=st.session_state.get('plan_weekends',True),return_details=True,
+                blocked_dates=blocked,daily_limits=limits)
+            st.subheader('📅 Предварительный вариант')
+            st.dataframe(proposal,use_container_width=True,hide_index=True)
+            if missing:
+                st.error(f"Не помещается {details['unplanned_hours']:g} ч до дедлайнов. Измени ограничения или сроки.")
+            for warning in details['warnings']:
+                st.warning(warning)
+        else:
+            missing=[]
+            st.info('Добавь задания, чтобы увидеть новое расписание.')
+        c1,c2=st.columns(2)
+        if c1.button('✅ Подтвердить изменения',disabled=bool(missing),type='primary',use_container_width=True):
+            st.session_state.arunaz_limits=limits
+            del st.session_state.arunaz_proposal
+            st.session_state.arunaz_messages.append({'role':'assistant','content':'Готово! Новые ограничения сохранены. Открой раздел «Расписание».'})
+            st.rerun()
+        if c2.button('❌ Отменить',use_container_width=True):
+            del st.session_state.arunaz_proposal
+            st.rerun()
+    if st.session_state.get('arunaz_limits'):
+        st.caption('Активные пожелания: '+explain_changes(st.session_state.arunaz_limits))
+        if st.button('↩️ Сбросить пожелания'):
+            st.session_state.arunaz_limits={}
+            st.rerun()
+
 elif page=='🗓️ Расписание':
     st.title('🗓️ Расписание')
     tasks=ranked()
@@ -412,7 +473,7 @@ elif page=='🗓️ Расписание':
     if tasks:
         regular, regular_missing, regular_info = build_schedule(
             tasks, per_day, horizon, prefer_weekends=prefer_weekends,
-            allow_overload=False, return_details=True, start_date=start_date, end_date=end_date, blocked_dates=blocked_dates)
+            allow_overload=False, return_details=True, start_date=start_date, end_date=end_date, blocked_dates=blocked_dates, daily_limits=st.session_state.get('arunaz_limits',{}))
         smart, smart_missing, smart_info = build_schedule(
             tasks, per_day, horizon, prefer_weekends=prefer_weekends,
             allow_overload=True, return_details=True, start_date=start_date, end_date=end_date, blocked_dates=blocked_dates)
