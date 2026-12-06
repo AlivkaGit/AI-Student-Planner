@@ -235,18 +235,18 @@ if page=='🏠 Главная':
         study=any('Изучен' in x for x in statuses)
         review=any('Повтор' in x for x in statuses)
         if blocked:
-            symbol,message='⛔','Сегодня занятий нет'
+            symbol,message='⛔','Занятий нет'
         elif study and review:
-            symbol,message='📚','Сегодня учёба и повторение'
+            symbol,message='📚','Учёба и повторение'
         elif study:
-            symbol,message='📚','Сегодня нужно поучиться'
+            symbol,message='📚','Нужно поучиться'
         elif review:
-            symbol,message='🔁','Сегодня повторяем материал'
+            symbol,message='🔁','Повторение материала'
         else:
-            symbol,message='🌿','Сегодня можно отдохнуть'
+            symbol,message='🌿','Можно отдохнуть'
         calendar_cells.append('<div class="'+cls+'"><small>'+['Пн','Вт','Ср','Чт','Пт','Сб','Вс'][day.weekday()]+'</small><br>'+str(day.day)+'<div class="home-day-icon">'+symbol+'</div></div>')
-        day_messages.append('<div class="home-day-note"><b>'+day.strftime('%d.%m')+'</b> '+symbol+' '+message+'</div>')
-    st.markdown('<div class="home-layout"><section class="home-panel"><h3>📋 Ближайшие задания</h3>'+''.join(task_cards)+'</section><section class="home-panel"><h3>📅 План на 7 дней</h3><div class="home-calendar">'+''.join(calendar_cells)+'</div><div class="home-legend">🟣 Сегодня · розовая рамка — дедлайн задания</div><div class="home-day-notes">'+''.join(day_messages)+'</div><div class="home-legend">Подробности — в разделе «Расписание».</div></section></div>',unsafe_allow_html=True)
+        day_messages.append('<div class="home-day-note">'+symbol+' '+('Сегодня '+message.lower() if offset==0 else message)+'</div>')
+    st.markdown('<div class="home-layout"><section class="home-panel"><h3>📋 Ближайшие задания</h3>'+''.join(task_cards)+'</section><section class="home-panel"><h3>📅 План на 7 дней</h3><div class="home-calendar">'+''.join(calendar_cells)+'</div><div class="home-day-notes">'+''.join(day_messages)+'</div><div class="home-legend">Подробности — в разделе «Расписание».</div></section></div>',unsafe_allow_html=True)
     c1,c2=st.columns(2)
     with c1:
         if st.button('➕ Добавить задание',use_container_width=True,type='primary',key='home_add'):
