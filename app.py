@@ -437,6 +437,18 @@ elif page=='💬 Аруназ':
                                 keys.append(str(d))
                         except (TypeError, ValueError):
                             pass
+                    # A deadline is a scheduling boundary, not a requested rest day.
+                    # Keep Gemini's language understanding, but validate dates against
+                    # the current request so a deadline cannot become a zero-hour day.
+                    import re
+                    current_text = message.lower().replace('ё', 'е')
+                    deadline_phrases = re.findall(
+                        r'(?:до\\s+(?:дедлайна\\s*)?|к\\s+(?:дедлайну\\s*)?|дедлайн\\s*)(\\d{1,2}(?:[./-]\\d{1,2})?(?:\\s+\\w+)?(?:\\s+\\d{4})?)',
+                        current_text)
+                    excluded_dates = set()
+                    for phrase in deadline_phrases:
+                        excluded_dates.update(parse_calendar_dates(phrase, date.today()))
+                    keys = [k for k in keys if k not in excluded_dates]
                     draft = st.session_state.get('arunaz_draft', {})
                     if not keys:
                         keys = draft.get('keys', [])
@@ -482,7 +494,7 @@ elif page=='💬 Аруназ':
             label = k if '-' in k else ['Понедельник','Вторник','Среда','Четверг','Пятница','Суббота','Воскресенье'][int(k)]
             st.write(f'• {label}: {v * 60:g} мин')
         if missing or details['unplanned_hours'] > 0.001:
-            st.warning(f"При этих ограничениях не помещается {details['unplanned_hours']:g} ч до дедлайнов. Попробуй увеличить время или изменить сроки.")
+            st.warning(f"Сейчас не распределяется {details['unplanned_hours']:g} ч (включая возможные повторения). Изменения не применены. Можно освободить дополнительные часы в другие дни, сохранив выбранные выходные, или скорректировать учебный план.")
         else:
             st.caption('Остальная работа распределится на доступные дни с учётом дедлайнов.')
         c1, c2 = st.columns(2)
