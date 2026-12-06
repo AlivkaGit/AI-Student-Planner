@@ -100,7 +100,7 @@ def build_schedule(tasks, hours_per_day, horizon, today=None, prefer_weekends=Tr
         # Schedule tasks with deadline pressure and difficulty, and allow multiple
         # subjects per day. Keep study sessions under two hours per subject.
         visited = set()
-        while budget > .04:
+        while budget > .0001:
             options = [t for t in active if remaining[t["id"]] > .001]
             if not options:
                 break
@@ -114,7 +114,7 @@ def build_schedule(tasks, hours_per_day, horizon, today=None, prefer_weekends=Tr
                         - max(0, days_left - 3) * .03)
             task = max(options, key=urgency)
             chunk = min(remaining[task["id"]], budget)
-            if chunk < .04:
+            if chunk < .0001:
                 break
             _add(rows, day, "📚 Изучение", task, chunk)
             remaining[task["id"]] -= chunk
