@@ -33,4 +33,4 @@ def interpret(message):
 
 def explain_changes(changes):
     labels = ["понедельник", "вторник", "среду", "четверг", "пятницу", "субботу", "воскресенье"]
-    return "; ".join(f"{labels[d]}: {'без занятий' if h == 0 else str(h).rstrip('0').rstrip('.') + ' ч максимум'}" for d, h in sorted(changes.items()))
+    return "; ".join(f"{labels[d]}: {'без занятий' if h == 0 else f'{h:g} ч максимум'}" for d, h in sorted(changes.items()))
