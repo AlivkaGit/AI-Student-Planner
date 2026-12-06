@@ -158,7 +158,7 @@ def build_schedule(tasks, hours_per_day, horizon, today=None, prefer_weekends=Tr
     return (result, unplanned, details) if return_details else (result, unplanned)
 
 def export_excel(df):
-    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.styles import Alignment, Font, PatternFill, Border, Side
     from openpyxl.utils import get_column_letter
     buffer = BytesIO()
     with pd.ExcelWriter(buffer, engine="openpyxl", datetime_format="DD.MM.YYYY") as writer:
@@ -176,16 +176,41 @@ def export_excel(df):
             cell.font = Font(bold=True, color="FFFFFF")
             cell.fill = PatternFill("solid", fgColor="274D79")
             cell.alignment = Alignment(horizontal="center")
+        # Every date forms a visually distinct block, including multiple
+        # subjects and reviews on the same day.
+        last_day = None
+        group_start = 4
+        groups = []
+        day_index = -1
         for row in ws.iter_rows(min_row=4):
+            current_day = row[0].value.date() if hasattr(row[0].value, "date") else row[0].value
+            if current_day != last_day:
+                if last_day is not None:
+                    groups.append((group_start, row[0].row - 1))
+                group_start = row[0].row
+                day_index += 1
+                last_day = current_day
             status = row[2].value
             bg = ("DDF4E4" if status == "🌿 Отдых" else
                   "FFF0C8" if status == "🔁 Повторение" else
-                  ("F1F5FA" if row[0].row % 2 == 0 else "FFFFFF"))
+                  ("EAF1FA" if day_index % 2 == 0 else "FFFFFF"))
             for cell in row:
                 cell.fill = PatternFill("solid", fgColor=bg)
                 cell.alignment = Alignment(vertical="center", wrap_text=True)
+                if row[0].row == group_start:
+                    cell.border = Border(top=Side(style="medium", color="42658D"))
             row[0].number_format = "DD.MM.YYYY"
-            ws.row_dimensions[row[0].row].height = 25
+            ws.row_dimensions[row[0].row].height = 28
+        if last_day is not None:
+            groups.append((group_start, ws.max_row))
+        for first, last in groups:
+            if last > first:
+                ws.merge_cells(start_row=first, start_column=1, end_row=last, end_column=1)
+                ws.merge_cells(start_row=first, start_column=2, end_row=last, end_column=2)
+            for col in (1, 2):
+                cell = ws.cell(first, col)
+                cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+                cell.font = Font(bold=True, color="193B62", size=11)
         for i, width in enumerate([16, 19, 19, 35, 24, 12, 18], 1):
             ws.column_dimensions[get_column_letter(i)].width = width
         ws.freeze_panes = "A4"
