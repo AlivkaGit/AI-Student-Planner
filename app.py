@@ -448,12 +448,57 @@ elif page=='💬 Пиксель':
             intro = 'Вот твои актуальные невыполненные задания по приоритету:'
         return intro + '\n' + '\n'.join(lines)
 
-    st.caption('Попробуй: «Покажи расписание на завтра», «Какие срочные задания?», «Скачай расписание в Excel».')
+    # Pixel can create tasks safely, using the same fields and validation as the Tasks page.
+    # A draft is shown for explicit user approval before writing to browser storage.
+    import re
+    def pixel_task_request(text):
+        q = text.lower().replace('ё', 'е')
+        return bool(re.search(r'(?:добав|созда|запиши|новое).*задан|(?:добав|созда).*лаборатор|(?:можешь|можно).*добав', q))
+
+    if st.session_state.get('pixel_create_task'):
+        with st.form('pixel_new_task_form'):
+            st.markdown('**➕ Пиксель добавляет задание — проверь данные**')
+            pn = st.text_input('Название задания', key='pixel_new_name')
+            ps = st.text_input('Предмет', key='pixel_new_subject')
+            pc1, pc2 = st.columns(2)
+            pstart = pc1.date_input('Начало', value=date.today(), key='pixel_new_start')
+            pend = pc2.date_input('Дедлайн', value=date.today()+timedelta(days=7), key='pixel_new_deadline')
+            pdiff = st.slider('Сложность', 1, 5, 3, key='pixel_new_difficulty')
+            phours = st.number_input('Часов на выполнение', min_value=.5, max_value=100., value=3., step=.5, key='pixel_new_hours')
+            pc3, pc4 = st.columns(2)
+            approved = pc3.form_submit_button('✅ Подтвердить добавление', type='primary')
+            cancelled = pc4.form_submit_button('❌ Отмена')
+            if cancelled:
+                st.session_state.pixel_create_task = False
+                st.rerun()
+            if approved:
+                if not pn.strip() or not ps.strip():
+                    st.error('Укажи название и предмет.')
+                elif pstart > pend:
+                    st.error('Начало не может быть позже дедлайна.')
+                else:
+                    import uuid
+                    st.session_state.tasks.append(dict(id=str(uuid.uuid4()), name=pn.strip(),
+                        subject=ps.strip(), start_date=pstart.isoformat(), deadline=pend.isoformat(),
+                        difficulty=int(pdiff), hours=float(phours), done=False))
+                    save()
+                    st.session_state.pixel_create_task = False
+                    st.session_state.arunaz_messages.append({'role':'assistant','content':f'Добавил задание «{pn.strip()}» по предмету «{ps.strip()}». Теперь оно участвует в анализе и расписании.'})
+                    st.rerun()
+
+    st.caption('Попробуй: «Добавь задание», «Покажи расписание на завтра», «Какие срочные задания?», «Скачай расписание в Excel».')
     message = st.chat_input('Напиши Пиксель...')
     if message:
         st.session_state.arunaz_messages.append({'role': 'user', 'content': message})
-        direct_reply = pixel_readonly(message)
-        if direct_reply is not None:
+        if pixel_task_request(message):
+            st.session_state.pixel_create_task = True
+            reply = 'Конечно! Заполни карточку задания ниже и подтверди добавление. После этого я учту его в расписании и AI-анализе.'
+        else:
+            reply = None
+        direct_reply = pixel_readonly(message) if reply is None else None
+        if reply is not None:
+            pass
+        elif direct_reply is not None:
             reply = direct_reply
         elif gemini_key:
             try:
