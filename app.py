@@ -257,106 +257,122 @@ if page=='🏠 Главная':
 
 elif page=='📚 Мои задания':
     st.title('Мои задания')
-    st.caption('Добавляй задания и отмечай выполненные')
-    with st.form('add',clear_on_submit=True):
-        name=st.text_input('Название задания')
-        subject=st.text_input('Предмет')
-        task_start=st.date_input('С',value=date.today())
-        deadline=st.date_input('По (дедлайн)',value=date.today()+timedelta(days=3))
-        difficulty=st.slider('Сложность',1,5,3)
-        hours=st.number_input('Необходимое время (часы)',min_value=.5,max_value=100.,value=2.,step=.5)
-        if st.form_submit_button('➕ Добавить задание',type='primary'):
-            if not name.strip() or not subject.strip(): st.error('Заполни название и предмет.')
-            elif task_start > deadline: st.error('Дата «С» не может быть позже даты «По».')
-            else:
-                import uuid
-                st.session_state.tasks.append(dict(id=str(uuid.uuid4()),name=name.strip(),subject=subject.strip(),start_date=task_start.isoformat(),deadline=deadline.isoformat(),difficulty=difficulty,hours=float(hours),done=False))
-                save();st.rerun()
-    st.divider()
-    for t in list(st.session_state.tasks):
-        with st.expander(('✅ ' if t.get('done') else '📌 ')+t['name']+' · '+t['subject']):
-            with st.form('edit_'+t['id']):
-                n=st.text_input('Название',value=t['name'])
-                s=st.text_input('Предмет',value=t['subject'])
-                sd=st.date_input('С',value=date.fromisoformat(t['start_date']) if t.get('start_date') else date.today())
-                d=st.date_input('По (дедлайн)',value=date.fromisoformat(t['deadline']))
-                dif=st.slider('Сложность',1,5,int(t['difficulty']))
-                h=st.number_input('Часы',min_value=.5,max_value=100.,value=float(t['hours']),step=.5)
-                done=st.checkbox('Выполнено',value=bool(t.get('done')))
-                c1,c2=st.columns(2)
-                update=c1.form_submit_button('💾 Сохранить')
-                delete=c2.form_submit_button('🗑️ Удалить')
-                if update:
-                    if sd > d:
-                        st.error('Дата «С» не может быть позже даты «По».')
-                    elif n.strip() and s.strip():
-                        t.update(name=n.strip(),subject=s.strip(),start_date=sd.isoformat(),deadline=d.isoformat(),difficulty=dif,hours=float(h),done=done)
-                        save();st.rerun()
-                    else: st.error('Название и предмет обязательны.')
-                if delete:
-                    st.session_state.tasks=[x for x in st.session_state.tasks if x['id']!=t['id']]
-                    save();st.rerun()
+    total = len(st.session_state.tasks)
+    done_count = sum(bool(t.get('done')) for t in st.session_state.tasks)
+    c1,c2,c3 = st.columns(3)
+    c1.metric('Всего', total)
+    c2.metric('Готово', done_count)
+    c3.metric('Осталось', total-done_count)
+    with st.expander('＋ Новое задание', expanded=not bool(st.session_state.tasks)):
+        with st.form('add', clear_on_submit=True):
+            name=st.text_input('Задание',placeholder='Например, лабораторная №5')
+            subject=st.text_input('Предмет',placeholder='Python')
+            c1,c2=st.columns(2)
+            task_start=c1.date_input('Начало',value=date.today())
+            deadline=c2.date_input('Дедлайн',value=date.today()+timedelta(days=3))
+            c3,c4=st.columns(2)
+            difficulty=c3.select_slider('Сложность',options=[1,2,3,4,5],value=3)
+            hours=c4.number_input('Часы',min_value=.5,max_value=100.,value=2.,step=.5)
+            if st.form_submit_button('Добавить',type='primary',use_container_width=True):
+                if not name.strip() or not subject.strip():
+                    st.error('Заполни задание и предмет.')
+                elif task_start>deadline:
+                    st.error('Проверь даты.')
+                else:
+                    import uuid
+                    st.session_state.tasks.append(dict(id=str(uuid.uuid4()),name=name.strip(),subject=subject.strip(),start_date=task_start.isoformat(),deadline=deadline.isoformat(),difficulty=difficulty,hours=float(hours),done=False))
+                    save()
+                    st.rerun()
+    if st.session_state.tasks:
+        view=st.segmented_control('Показать',options=['Активные','Выполненные','Все'],default='Активные',key='task_filter')
+        shown=[t for t in st.session_state.tasks if view=='Все' or bool(t.get('done'))==(view=='Выполненные')]
+        if not shown:
+            st.info('Здесь пока пусто.')
+        for t in sorted(shown,key=lambda x:x['deadline']):
+            left, middle, right = st.columns([5,2,2],vertical_alignment='center')
+            left.markdown(('~~' if t.get('done') else '**')+html_escape(t['name'])+('~~' if t.get('done') else '**'))
+            left.caption(f"{t['subject']} · {t['deadline']} · {float(t['hours']):g} ч")
+            if middle.button('↩ Вернуть' if t.get('done') else '✓ Готово',key='toggle_'+t['id'],use_container_width=True):
+                t['done']=not bool(t.get('done'))
+                save()
+                st.rerun()
+            if right.button('Изменить',key='open_edit_'+t['id'],use_container_width=True):
+                st.session_state.task_editing=t['id'] if st.session_state.get('task_editing')!=t['id'] else None
+                st.rerun()
+            if st.session_state.get('task_editing')==t['id']:
+                with st.form('edit_'+t['id']):
+                    n=st.text_input('Название',value=t['name'])
+                    subj=st.text_input('Предмет',value=t['subject'])
+                    x1,x2=st.columns(2)
+                    sd=x1.date_input('Начало',value=date.fromisoformat(t.get('start_date') or date.today().isoformat()))
+                    d=x2.date_input('Дедлайн',value=date.fromisoformat(t['deadline']))
+                    x3,x4=st.columns(2)
+                    dif=x3.slider('Сложность',1,5,int(t['difficulty']))
+                    h=x4.number_input('Часы',min_value=.5,max_value=100.,value=float(t['hours']),step=.5)
+                    save_clicked=st.form_submit_button('Сохранить',type='primary')
+                    delete_clicked=st.form_submit_button('Удалить')
+                    if save_clicked:
+                        if not n.strip() or not subj.strip() or sd>d:
+                            st.error('Проверь название, предмет и даты.')
+                        else:
+                            t.update(name=n.strip(),subject=subj.strip(),start_date=sd.isoformat(),deadline=d.isoformat(),difficulty=dif,hours=float(h))
+                            st.session_state.task_editing=None
+                            save()
+                            st.rerun()
+                    if delete_clicked:
+                        st.session_state.tasks=[x for x in st.session_state.tasks if x['id']!=t['id']]
+                        st.session_state.task_editing=None
+                        save()
+                        st.rerun()
 
 elif page=='🧠 AI-анализ':
     st.title('AI-анализ')
-    st.caption('⚡ Высокий · 🟡 Средний · 🟢 Низкий')
     tasks=ranked()
-    if tasks:
-        rows=[]
-        for t in tasks:
-            rows.append({'Задание':t['name'],'Предмет':t['subject'],'Дедлайн':t['deadline'],'Дней осталось':days_left(t),'Сложность':t['difficulty'],'Часы':t['hours'],'Приоритет':LEVEL[priority(t)]})
-        df=pd.DataFrame(rows)
+    if not tasks:
+        st.info('Добавь задание, чтобы увидеть анализ.')
+    else:
         total_hours=sum(float(t['hours']) for t in tasks)
         soon=sum(days_left(t)<=3 for t in tasks)
         high=sum(priority(t)==2 for t in tasks)
-        st.markdown('<div class="home-stats">'+''.join('<div class="home-stat"><div class="emoji">'+icon+'</div><div class="value">'+str(value)+'</div><div class="caption">'+label+'</div></div>' for icon,label,value in [('🧠','В анализе',len(tasks)),('📅','Скоро дедлайн',soon),('⏱️','Нагрузка',f'{total_hours:g} ч'),('⚡','Высокий приоритет',high)])+'</div>',unsafe_allow_html=True)
-        st.subheader('🎯 Приоритеты')
-        for t in tasks[:5]:
-            label=LEVEL[priority(t)]
-            st.markdown('<div class="home-task"><span class="home-chip">'+html_escape(label)+'</span><strong>📚 '+html_escape(t['name'])+'</strong><div class="meta">'+html_escape(t['subject'])+' · '+str(days_left(t))+' дн. до срока · '+f"{float(t['hours']):g} ч"+'</div></div>',unsafe_allow_html=True)
-        by_subject={}
-        for t in tasks:
-            by_subject[t['subject']]=by_subject.get(t['subject'],0)+float(t['hours'])
-        st.subheader('🍩 Нагрузка по предметам')
-        chart_values=list(by_subject.values())
-        palette=['#a66bff','#ff669c','#49bfe9','#63d4a5','#ffc36b','#6e84f6']
-        angle=0
-        stops=[]
-        for i,value in enumerate(chart_values):
-            next_angle=angle+360*value/total_hours if total_hours else angle
-            stops.append(palette[i%len(palette)]+' '+f'{angle:.2f}deg '+f'{next_angle:.2f}deg')
-            angle=next_angle
-        legend=''.join('<div class="donut-legend"><span style="background:'+palette[i%len(palette)]+'"></span>'+html_escape(subject)+' · '+f'{hours:g} ч'+'</div>' for i,(subject,hours) in enumerate(by_subject.items()))
-        st.markdown('<div class="donut-panel"><div class="donut" style="background:conic-gradient('+','.join(stops)+')"><div class="donut-center">'+f'{total_hours:g} ч'+'<small>всего</small></div></div><div class="donut-labels">'+legend+'</div></div>',unsafe_allow_html=True)
-        with st.expander('📋 Все приоритеты'):
-            st.dataframe(df,use_container_width=True,hide_index=True)
-        st.subheader('🎯 Оценка задания')
-        selected_id = st.selectbox('Выбери задание', [t['id'] for t in tasks], format_func=lambda task_id: next((t['name'] + ' · ' + t['subject'] for t in tasks if t['id'] == task_id), 'Задание'))
-        selected = next(t for t in tasks if t['id'] == selected_id)
-        predicted, confidence, reasons = explain(MODEL, features(selected), days_left(selected))
-        st.metric('🎯 Приоритет',LEVEL[predicted])
-        st.caption(f'Оценка модели: {confidence:.0%} · не гарантия правильности')
-        with st.expander('🧠 Почему такой приоритет?'):
-            st.write(f'Факторы: {reasons}. Это описание входных признаков, а не точное объяснение внутренней логики модели.')
-        with st.expander('⚙️ Как работает модель?'):
-            st.caption('Random Forest (120 деревьев). ' + ('Обучена на пользовательских оценках.' if REAL_MODE else 'Демонстрационный режим: обучена на синтетических примерах по правилам.'))
-            st.write('Важность признаков:')
-            st.bar_chart(pd.Series(MODEL.feature_importances_, index=FEATURE_NAMES))
-        with st.expander('🎓 Обучить AI — моя оценка', expanded=False):
-            with st.form('priority_feedback'):
-                corrected = st.selectbox('Какой приоритет правильный по твоему мнению?', [0, 1, 2], format_func=lambda x: LEVEL[x], index=predicted)
-                if st.form_submit_button('🧠 Сохранить оценку для обучения'):
-                    try:
-                        add_feedback(features(selected), corrected)
-                        st.success('Оценка сохранена. После 12 оценок с минимум двумя классами модель переключится на обучение по ним.')
-                        st.rerun()
-                    except OSError as error:
-                        st.error(f'Не удалось сохранить оценку: {error}')
-        with st.expander('📊 Распределение приоритетов'):
-            st.bar_chart(df['Приоритет'].value_counts())
-        first=tasks[0]
-        st.success(f"Рекомендуем начать с «{first['name']}» ({first['subject']}): приоритет {LEVEL[priority(first)]}, срок {first['deadline']}, примерно {first['hours']} ч.")
-    else: st.info('Добавь хотя бы одно невыполненное задание.')
+        c1,c2,c3=st.columns(3)
+        c1.metric('Заданий',len(tasks))
+        c2.metric('Срочных',high)
+        c3.metric('Часов',f'{total_hours:g}')
+        st.subheader('Приоритеты')
+        for t in tasks[:8]:
+            level=priority(t)
+            marker=['🟢','🟡','🔴'][level]
+            with st.container(border=True):
+                left,right=st.columns([5,2],vertical_alignment='center')
+                left.markdown(f"**{html_escape(t['name'])}**")
+                left.caption(f"{t['subject']} · {t['deadline']} · {float(t['hours']):g} ч")
+                right.markdown(marker+' '+LEVEL[level])
+        with st.expander('Посмотреть все'):
+            rows=[{'Задание':t['name'],'Предмет':t['subject'],'Дедлайн':t['deadline'],'Часы':t['hours'],'Приоритет':LEVEL[priority(t)]} for t in tasks]
+            st.dataframe(pd.DataFrame(rows),use_container_width=True,hide_index=True)
+        with st.expander('Почему такой приоритет?'):
+            selected_id=st.selectbox('Задание',[t['id'] for t in tasks],format_func=lambda i:next(t['name'] for t in tasks if t['id']==i))
+            selected=next(t for t in tasks if t['id']==selected_id)
+            predicted,confidence,reasons=explain(MODEL,features(selected),days_left(selected))
+            st.metric('Приоритет',LEVEL[predicted])
+            st.caption(f'Оценка модели: {confidence:.0%} · {reasons}')
+        with st.expander('Графики'):
+            by_subject={}
+            for t in tasks:
+                by_subject[t['subject']]=by_subject.get(t['subject'],0)+float(t['hours'])
+            st.bar_chart(pd.Series(by_subject,name='Часы'))
+            st.bar_chart(pd.Series([sum(priority(t)==i for t in tasks) for i in range(3)],index=['Низкий','Средний','Высокий']))
+        with st.expander('Обучить AI'):
+            st.caption('Random Forest · 120 деревьев · '+('Пользовательские оценки' if REAL_MODE else 'Демонстрационные данные'))
+            chosen=st.selectbox('Задание для оценки',[t['id'] for t in tasks],format_func=lambda i:next(t['name'] for t in tasks if t['id']==i),key='ai_feedback_task')
+            item=next(t for t in tasks if t['id']==chosen)
+            corrected=st.selectbox('Правильный приоритет',[0,1,2],format_func=lambda i:LEVEL[i],key='ai_feedback_level')
+            if st.button('Сохранить оценку',type='primary'):
+                try:
+                    add_feedback(features(item),corrected)
+                    st.success('Оценка сохранена.')
+                except OSError as error:
+                    st.error(str(error))
 
 elif page=='💬 Пиксель':
     from pixel_agent import interpret_pixel, validate_task_fields
