@@ -7,7 +7,7 @@ from urllib.error import HTTPError, URLError
 MODEL = "gemini-3.5-flash-lite"
 ALLOWED = {"chat", "overview", "tasks", "schedule", "priority", "export",
            "create_task", "edit_task", "delete_task", "complete_task",
-           "set_availability", "settings", "cancel", "confirm"}
+           "set_availability", "settings", "set_preferences", "cancel", "confirm"}
 
 def interpret_pixel(messages, api_key, context):
     if not api_key:
@@ -22,7 +22,10 @@ def interpret_pixel(messages, api_key, context):
         "priority = объяснить приоритеты, export = скачать Excel, settings = показать настройки. "
         "create_task = добавить задание, edit_task = изменить существующее, delete_task = удалить, "
         "complete_task = отметить выполненным или невыполненным. "
-        "set_availability = изменить доступные минуты в конкретную дату (0 = выходной). "
+        "set_availability = изменить доступные минуты в дату или день недели (0 = выходной). "
+        "set_preferences = изменить общий лимит часов в день или предпочтение отдыха в выходные. "
+        "Для set_preferences fields может содержать hours_per_day (1..12), prefer_weekends (boolean). "
+        "Для set_availability fields.weekday = 0..6 если пользователь говорит про день недели. "
         "При создании/редактировании fields может содержать только name, subject, "
         "start_date, deadline, difficulty, hours, done. Даты YYYY-MM-DD. "
         "task_id должен быть ТОЧНО id из CONTEXT, если задание однозначно найдено; иначе пусто. "
