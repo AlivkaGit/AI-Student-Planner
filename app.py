@@ -157,6 +157,7 @@ if "_browser_loaded" not in st.session_state:
             st.session_state[key] = value
     if isinstance(st.session_state.get('arunaz_limits'), dict):
         st.session_state.arunaz_limits = {str(k): float(v) for k,v in st.session_state.arunaz_limits.items()}
+    st.session_state.pixel_memory = stored.get("pixel_memory", {}) if isinstance(stored.get("pixel_memory"), dict) else {}
     saved_messages = stored.get("arunaz_messages")
     if isinstance(saved_messages, list):
         st.session_state.arunaz_messages = [m for m in saved_messages[-80:] if isinstance(m, dict) and m.get("role") in ("user", "assistant") and isinstance(m.get("content"), str)]
@@ -176,6 +177,7 @@ def browser_payload():
             payload[key] = value.isoformat() if isinstance(value, date) else value
     if isinstance(st.session_state.get("arunaz_messages"), list):
         payload["arunaz_messages"] = st.session_state.arunaz_messages[-80:]
+    payload["pixel_memory"] = st.session_state.get("pixel_memory", {})
     return payload
 
 def days_left(t): return (date.fromisoformat(t['deadline'])-date.today()).days
@@ -390,7 +392,7 @@ elif page=='🧠 AI-анализ':
                     st.error(str(error))
 
 elif page=='💬 Пиксель':
-    from pixel_agent import interpret_pixel, validate_task_fields
+    from pixel_agent import interpret_pixel, validate_task_fields, remember_facts, local_answer
     import re
     import uuid
     st.title('Пиксель')
@@ -423,6 +425,7 @@ elif page=='💬 Пиксель':
                              'prefer_weekends': st.session_state.get('plan_weekends', True),
                              'blocked_days': [str(d) for d in st.session_state.get('blocked_days', [])],
                              'daily_limits': st.session_state.get('arunaz_limits', {})},
+                'memory': st.session_state.get('pixel_memory', {}),
                 'available_pages': ['Главная','Мои задания','AI-анализ','Расписание','Пиксель']}
 
     def pixel_read_action(intent, action, question):
@@ -491,15 +494,19 @@ elif page=='💬 Пиксель':
     question = st.chat_input('Спроси Пикселя или попроси изменить учебный план...')
     if question:
         st.session_state.arunaz_messages.append({'role':'user','content':question})
+        st.session_state.pixel_memory = remember_facts(st.session_state.get('pixel_memory', {}), question)
         try:
-            if gemini_key:
+            direct_reply = local_answer(question, st.session_state.pixel_memory)
+            if direct_reply is not None:
+                action = {'intent':'chat','reply':direct_reply,'fields':{}}
+            elif gemini_key:
                 action = interpret_pixel(st.session_state.arunaz_messages, gemini_key, pixel_context())
             else:
                 action = {'intent':fallback_intent(question), 'reply':'', 'fields':{}}
             intent = action.get('intent','chat')
             # When Gemini misclassifies a clear request, the site-level command wins.
             obvious = fallback_intent(question)
-            if obvious != 'chat' and intent == 'chat':
+            if direct_reply is None and obvious != 'chat' and intent == 'chat':
                 intent = obvious
             if intent == 'set_availability':
                 # Explicit date ranges take precedence over Gemini's single-date extraction.
