@@ -800,18 +800,6 @@ elif page=='🗓️ Расписание':
                 save()
                 st.rerun()
     blocked_dates=[d for d in st.session_state.blocked_days if start_date <= d <= end_date]
-        st.session_state.blocked_days=blocked_dates
-        if blocked_dates:
-            st.caption('Выбрано: '+', '.join(d.strftime('%d.%m') for d in blocked_dates))
-            remove_day=st.selectbox('Убрать дату',options=[None]+blocked_dates,
-                format_func=lambda d: 'Выбери дату' if d is None else d.strftime('%d.%m'))
-            if st.button('➖ Удалить',disabled=remove_day is None):
-                st.session_state.blocked_days.remove(remove_day)
-                st.rerun()
-            if st.button('🗑️ Очистить все даты'):
-                st.session_state.blocked_days=[]
-                st.rerun()
-    blocked_dates=[d for d in st.session_state.blocked_days if start_date <= d <= end_date]
     st.caption(f'📅 {start_date:%d.%m} – {end_date:%d.%m} · ⏱️ {per_day} ч/день · ⛔ {len(blocked_dates)} недоступных дней')
     if end_date < default_end:
         st.warning('Выбранный период короче планового. Часть заданий может не поместиться.')
