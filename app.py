@@ -13,118 +13,71 @@ from gemini_assistant import ask_gemini, understand_arunaz
 
 st.set_page_config(page_title='AI Student Planner 2.0', page_icon='🎓', layout='wide')
 DATA = Path(__file__).with_name('tasks.json')
-st.markdown('''<style> .stApp{background:#10131d;color:#e8edf8} [data-testid="stSidebar"]{background:#171d2b} div[data-testid="stMetric"]{background:#1c2942;padding:18px;border-radius:16px;border:1px solid #34435d} h1,h2,h3{color:#f2f5ff} .stButton>button[kind="primary"]{background:#6574ed;border:0;border-radius:10px} </style>''', unsafe_allow_html=True)
-
 st.markdown("""<style>
-.stApp {background:radial-gradient(ellipse at 85% 0%,#24204c 0%,#101426 40%,#0b1020 100%);color:#eef0ff}
-[data-testid="stSidebar"] {background:linear-gradient(180deg,#16152e,#11162a);border-right:1px solid #343052}
-div[data-testid="stMetric"] {background:linear-gradient(135deg,#29234d,#1b2845);border:1px solid #4b3b78;border-radius:20px;padding:20px}
-div[data-testid="stMetricValue"] {color:#f4efff}
-.stButton>button[kind="primary"],div[data-testid="stDownloadButton"] button[kind="primary"] {background:linear-gradient(110deg,#763ff0,#a04ff5);border:0;border-radius:14px}
-div[data-testid="stExpander"],div[data-testid="stForm"] {border-color:#40365d;border-radius:16px}
-[data-testid="stTabs"] button {border-radius:12px}
-.pixel-hero {display:flex;align-items:center;justify-content:space-between;gap:20px;padding:24px 28px;border-radius:24px;background:linear-gradient(110deg,#28204f,#1a2850);border:1px solid #53407b;margin:10px 0 24px}
-.pixel-hero h2 {margin:0;font-size:1.75rem}
-.pixel-hero p {color:#c8c4eb;margin:8px 0 0}
-.pixel-face {position:relative;width:115px;height:95px;flex-shrink:0;border:7px solid #d6d0ff;border-radius:34px;background:#181433;box-shadow:0 0 25px #7c4df477}
-.pixel-face:before,.pixel-face:after {content:"";position:absolute;top:24px;width:17px;height:27px;border-radius:50%;background:#a57cff;box-shadow:0 0 14px #a57cff}
-.pixel-face:before {left:27px}.pixel-face:after {right:27px}
-.pixel-face .smile {position:absolute;left:43px;bottom:12px;width:20px;height:12px;border-bottom:3px solid #ba9aff;border-radius:50%}
-.pixel-face.busy:before,.pixel-face.busy:after {background:transparent;box-shadow:none;content:"×";color:#ff8bad;font-size:32px;line-height:25px;font-weight:800}
-.pixel-face.busy .smile {border-bottom:0;border-top:3px solid #ff8bad;bottom:8px}
-.pixel-tip {font-size:.93rem;color:#e3dcff}
-@media(max-width:650px){.pixel-hero{padding:16px;gap:10px}.pixel-hero h2{font-size:1.2rem}.pixel-face{transform:scale(.72);transform-origin:right center;margin-left:-25px}}
-</style>""",unsafe_allow_html=True)
+:root{color-scheme:light}
+html,body,[data-testid="stAppViewContainer"],.stApp{background:#faf8ff!important;color:#302747!important}
+[data-testid="stHeader"]{background:#faf8ff!important}
+[data-testid="stSidebar"]{background:#f0eafb!important;border-right:1px solid #e1d8f2!important}
+[data-testid="stSidebar"] *{color:#493b65}
+[data-testid="stSidebar"] [role="radiogroup"]{gap:7px}
+[data-testid="stSidebar"] [role="radiogroup"] label{min-height:47px!important;padding:10px 14px!important;background:#fff!important;border:1px solid #e8def5!important;border-radius:12px!important;font-size:.95rem!important;font-weight:600!important;box-shadow:none!important}
+[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked){background:#e4d5ff!important;border-color:#a98be3!important}
+.block-container{max-width:1160px!important;padding-top:1.4rem!important;padding-bottom:3rem!important}
+h1,h2,h3,h4,p,span,label,[data-testid="stMarkdownContainer"]{color:#302747}
+h1{font-size:2rem!important;letter-spacing:-.035em;font-weight:750!important}
+h2{font-size:1.35rem!important}h3{font-size:1.12rem!important}
+[data-testid="stCaptionContainer"] *,small{color:#82748f!important}
+[data-testid="stMetric"],.home-stat,.home-panel,.donut-panel{background:#fff!important;border:1px solid #e7dff2!important;border-radius:15px!important;box-shadow:0 4px 18px #7962a20a!important;transition:none!important}
+[data-testid="stMetric"]{padding:14px!important}
+[data-testid="stMetricValue"]{color:#503f79!important}
+.home-stat:hover,.home-task:hover,[data-testid="stMetric"]:hover{transform:none!important;box-shadow:none!important}
+.home-stats{gap:10px!important}.home-stat{padding:17px!important}
+.home-stat .value{font-size:1.75rem!important;color:#513d80!important}
+.home-stat .caption{color:#7d718e!important}
+.home-panel{padding:18px!important}.home-panel h3{margin-bottom:12px!important}
+.home-task,.home-day-note{background:#f7f3ff!important;border:1px solid #e9def9!important;border-radius:10px!important}
+.home-task .meta{color:#81748d!important}
+.home-chip{background:#e5d9fa!important;color:#594282!important}
+.home-calendar .day{background:#f4effc!important;color:#56476b!important}
+.home-calendar .day.today{background:#d8c6fa!important;color:#432d70!important}
+.home-day-note b{color:#634ba0!important}
+.stButton>button,div[data-testid="stDownloadButton"] button{min-height:43px!important;border-radius:11px!important;background:#fff!important;color:#5c438a!important;border:1px solid #dacbf0!important;box-shadow:none!important;font-weight:650!important}
+.stButton>button:hover,div[data-testid="stDownloadButton"] button:hover{background:#f0e6ff!important;border-color:#bda5e7!important;color:#503677!important}
+.stButton>button[kind="primary"],div[data-testid="stDownloadButton"] button[kind="primary"],button[kind="primary"]{background:#8d6bd4!important;color:#fff!important;border:1px solid #8d6bd4!important}
+.stButton>button[kind="primary"]:hover{background:#7856c2!important;color:#fff!important}
+[data-testid="stForm"],[data-testid="stExpander"]{background:#fff!important;border:1px solid #e5dcf1!important;border-radius:13px!important;box-shadow:none!important}
+[data-testid="stDataFrame"]{border:1px solid #e5dcf1!important;border-radius:12px!important}
+[data-testid="stVerticalBlockBorderWrapper"]{border-color:#e5dcf1!important}
+[data-baseweb="input"]>div,[data-baseweb="select"]>div,[data-baseweb="textarea"]>div,input,textarea{background:#fff!important;color:#302747!important;border-color:#e1d5ee!important}
+[data-baseweb="tab-list"]{border-bottom:1px solid #e5dcf1!important}
+[data-baseweb="tab"]{color:#6d5b85!important}
+[data-baseweb="tab"][aria-selected="true"]{color:#6c4cad!important;border-bottom-color:#9673d9!important}
+[data-testid="stAlert"]{border-radius:12px!important}
+.pixel-hero{background:#eee5ff!important;border:1px solid #e0d0f6!important;border-radius:18px!important;padding:22px!important;box-shadow:none!important;transition:none!important}
+.pixel-hero:hover{box-shadow:none!important}
+.pixel-hero h2{font-size:1.5rem!important;color:#48316f!important}
+.pixel-hero p{color:#75618e!important}
+.pixel-face{background:#fbf9ff!important;border-color:#9c7ddc!important;box-shadow:none!important;width:90px!important;height:77px!important;border-width:5px!important;border-radius:25px!important}
+.pixel-face:before,.pixel-face:after{background:#a182e2!important;box-shadow:none!important;top:19px!important;width:13px!important;height:19px!important}
+.pixel-face:before{left:21px!important}.pixel-face:after{right:21px!important}
+.pixel-face .smile{left:33px!important;bottom:11px!important;border-color:#a182e2!important}
+.week-grid{gap:8px!important;margin:13px 0!important}
+.week-day{min-height:128px!important;padding:11px!important;border:1px solid #e4d9f3!important;border-radius:12px!important;background:#fff!important;color:#4a3c60!important}
+.week-item{border-radius:8px!important;background:#ece3ff!important;color:#4e367b!important;font-size:.78rem!important;padding:7px!important;margin:6px 0!important}
+.week-item.review{background:#e4f0ff!important;color:#3e6084!important}
+.week-item.rest{background:#e8f7ef!important;color:#347255!important}
+.week-item.blocked{background:#ffeaf0!important;color:#a64e6b!important}
+.donut-panel{padding:16px!important}.donut-center{background:#fff!important;color:#49366f!important}
+.donut-center small{color:#877b94!important}
+[data-testid="stChatMessage"]{background:#fff!important;border:1px solid #e8dff2!important;border-radius:13px!important}
+hr{border-color:#e7dff2!important}
+@media(max-width:900px){.home-layout{grid-template-columns:1fr!important}.home-stats{grid-template-columns:repeat(2,minmax(0,1fr))!important}.week-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important}}
+@media(max-width:550px){.week-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}.pixel-face{display:none!important}.block-container{padding:1rem!important}}
+</style>""", unsafe_allow_html=True)
 
 def pixel_card(title, message, busy=False):
     mood='busy' if busy else ''
-    st.markdown(f"""<div class="pixel-hero"><div><h2>{title}</h2><p class="pixel-tip">{message}</p></div><div class="pixel-face {mood}" role="img" aria-label="Пиксель, {'устал' if busy else 'улыбается'}"><span class="smile"></span></div></div>""",unsafe_allow_html=True)
-
-
-st.markdown("""<style>
-.block-container{max-width:1320px;padding-top:2rem}
-[data-testid="stForm"]{background:#191b35;padding:16px;border:1px solid #443767;border-radius:18px}
-[data-testid="stDataFrame"]{border:1px solid #443767;border-radius:16px;overflow:hidden}
-.week-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:9px;margin:18px 0}
-.week-day{min-height:155px;padding:12px;border:1px solid #4d3e76;border-radius:18px;background:linear-gradient(145deg,#30274e,#1b2542)}
-.week-item{padding:7px;margin:7px 0;border-radius:9px;background:#543b88;font-size:.8rem;overflow-wrap:anywhere}
-.week-item.review{background:#2b5276}.week-item.rest{background:#24514b}.week-item.blocked{background:#6a344e}
-@media(max-width:950px){.week-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
-@media(max-width:550px){.week-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-[data-testid="stSidebar"] [role="radiogroup"]{gap:12px}
-[data-testid="stSidebar"] [role="radiogroup"] label{padding:14px 16px!important;min-height:58px;border:1px solid #4d4176;border-radius:15px;background:#25203e;font-size:1.05rem;font-weight:700;transition:background .2s}
-[data-testid="stSidebar"] [role="radiogroup"] label:hover{background:#49346f}
-[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked){background:linear-gradient(100deg,#6342ad,#3b316b);border-color:#9471ea;box-shadow:0 0 16px #6241aa44}
-.pixel-hero{box-shadow:0 16px 42px #080b2199;transition:box-shadow .2s ease}
-.pixel-hero:hover{box-shadow:0 18px 48px #5e39b433}
-[data-testid="stMetric"]{transition:transform .18s ease,border-color .18s ease}
-[data-testid="stMetric"]:hover{transform:translateY(-3px);border-color:#9472e8}
-[data-testid="stProgress"]{margin-bottom:1.2rem}
-
-.home-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin:18px 0}
-.home-stat{background:linear-gradient(135deg,#382765,#1b3154);border:1px solid #554486;border-radius:19px;padding:17px 18px;transition:transform .18s,border-color .18s}
-.home-stat:hover,.home-task:hover{transform:translateY(-3px);border-color:#9975f3}
-.home-stat .emoji{font-size:1.5rem}.home-stat .value{font-size:1.9rem;font-weight:800;color:#fff}
-.home-stat .caption{font-size:.87rem;color:#c7c2e7}
-.home-layout{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(230px,1fr);gap:18px;margin:18px 0}
-.home-panel{background:linear-gradient(145deg,#1d2343,#18182f);border:1px solid #473b73;border-radius:21px;padding:19px}
-.home-panel h3{margin:0 0 16px;font-size:1.12rem}
-.home-task{padding:12px 13px;margin:9px 0;background:#29234e;border:1px solid #4a3a75;border-radius:12px;transition:transform .18s,border-color .18s}
-.home-task .meta{font-size:.78rem;color:#c5bfe0;margin-top:5px}
-.home-chip{float:right;font-size:.75rem;border-radius:12px;padding:4px 8px;background:#59388d;color:white}
-.home-calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
-.home-calendar .day{text-align:center;padding:8px 0;border-radius:10px;background:#252747;color:#dfdafa;font-size:.81rem}
-.home-calendar .day.today{background:#7044bc;color:white;font-weight:800}
-.home-calendar .day.deadline{outline:1px solid #e67cba}
-.home-legend{font-size:.79rem;color:#bbb4dc;margin-top:13px}
-.home-day-icon{font-size:1.1rem;margin-top:5px}
-.home-day-notes{display:grid;gap:5px;margin-top:12px}
-.home-day-note{font-size:.8rem;color:#ddd6f6;padding:6px 9px;border-radius:8px;background:#272342}
-.home-day-note b{color:#bca8ff;margin-right:6px}
-@media(max-width:900px){.home-layout{grid-template-columns:1fr}.home-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:450px){.home-stat .value{font-size:1.45rem}.home-stat{padding:13px}.home-panel{padding:13px}}
-
-.donut-panel{display:flex;gap:28px;align-items:center;padding:22px;background:linear-gradient(130deg,#252349,#1a2440);border:1px solid #4c4077;border-radius:20px;margin:12px 0 22px}
-.donut{width:180px;height:180px;flex-shrink:0;border-radius:50%;display:grid;place-items:center}
-.donut-center{width:112px;height:112px;background:#1a203b;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:1.45rem;font-weight:800;color:white}
-.donut-center small{font-size:.76rem;font-weight:400;color:#c3c0dd}
-.donut-labels{display:grid;gap:10px;min-width:0}.donut-legend{font-size:.91rem;overflow-wrap:anywhere}
-.donut-legend span{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px}
-@media(max-width:530px){.donut-panel{flex-direction:column;gap:15px}.donut{width:150px;height:150px}.donut-center{width:94px;height:94px}}
-</style>""",unsafe_allow_html=True)
-# Clean interface: simple navigation, clear contrast, minimal decoration.
-st.markdown("""<style>
-.stApp{background:#101522!important;color:#eef2ff!important}
-[data-testid="stSidebar"]{background:#151b2b!important;border-right:1px solid #2d354a!important}
-.block-container{max-width:1150px!important;padding-top:1.4rem!important}
-h1{font-size:2rem!important;letter-spacing:-.025em}
-h2,h3{letter-spacing:-.015em}
-.stButton>button,div[data-testid="stDownloadButton"] button{border-radius:10px!important;box-shadow:none!important;transition:none!important;min-height:40px}
-.stButton>button[kind="primary"],div[data-testid="stDownloadButton"] button[kind="primary"]{background:#7456df!important;color:#fff!important;border:1px solid #7456df!important}
-div[data-testid="stMetric"],.home-stat,.home-panel,.donut-panel{background:#1b2336!important;border:1px solid #344057!important;border-radius:12px!important;box-shadow:none!important;transition:none!important}
-.home-stat:hover,.home-task:hover,[data-testid="stMetric"]:hover{transform:none!important;box-shadow:none!important}
-.home-task,.home-day-note,.home-calendar .day{background:#232d43!important;border:1px solid #344057!important;border-radius:9px!important}
-.home-stat .value{font-size:1.65rem!important}
-.pixel-hero{background:#1b2336!important;border:1px solid #344057!important;border-radius:14px!important;box-shadow:none!important;transition:none!important;padding:20px!important}
-.pixel-hero:hover{box-shadow:none!important}
-.pixel-hero h2{font-size:1.45rem!important}
-.pixel-face{width:80px!important;height:70px!important;border-width:5px!important;border-radius:22px!important;box-shadow:none!important}
-.pixel-face:before,.pixel-face:after{top:16px!important;width:12px!important;height:20px!important}
-.pixel-face:before{left:17px!important}.pixel-face:after{right:17px!important}
-.pixel-face .smile{left:28px!important;bottom:9px!important}
-[data-testid="stForm"]{background:#1b2336!important;border:1px solid #344057!important;border-radius:12px!important}
-[data-testid="stExpander"],[data-testid="stDataFrame"]{border:1px solid #344057!important;border-radius:10px!important}
-[data-testid="stSidebar"] [role="radiogroup"]{gap:5px!important}
-[data-testid="stSidebar"] [role="radiogroup"] label{min-height:43px!important;padding:9px 12px!important;border:1px solid transparent!important;border-radius:9px!important;background:transparent!important;font-size:.96rem!important;font-weight:500!important;box-shadow:none!important}
-[data-testid="stSidebar"] [role="radiogroup"] label:hover{background:#242d43!important}
-[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked){background:#352c5d!important;border-color:#6352a8!important;box-shadow:none!important}
-.week-grid{gap:7px!important;margin:12px 0!important}
-.week-day{min-height:115px!important;padding:10px!important;border-radius:10px!important;border:1px solid #344057!important;background:#1b2336!important}
-.week-item{border-radius:6px!important;font-size:.78rem!important;margin:5px 0!important;padding:6px!important;background:#3a315c!important}
-.week-item.review{background:#24425c!important}.week-item.rest{background:#24443d!important}.week-item.blocked{background:#583342!important}
-.donut-center{background:#1b2336!important}
-@media(max-width:650px){.block-container{padding:1rem!important}.pixel-hero{padding:14px!important}}
-</style>""",unsafe_allow_html=True)
+    st.markdown(f"""<div class="pixel-hero"><div><h2>{title}</h2><p>{message}</p></div><div class="pixel-face {mood}" role="img" aria-label="Пиксель"><span class="smile"></span></div></div>""", unsafe_allow_html=True)
 
 from html import escape as html_escape
 def week_view(df, view_key):
@@ -218,199 +171,182 @@ if 'home_target' in st.session_state:
 page=st.sidebar.radio('Навигация',['🏠 Главная','📚 Мои задания','🧠 AI-анализ','🗓️ Расписание','💬 Пиксель'],key='main_page')
 
 if page=='🏠 Главная':
-    busy_today=sum(float(t['hours']) for t in pending() if days_left(t)<=1)>4
-    if 'pixel_splash' not in st.session_state:
-        regular_phrases = [
-            'Главный босс сегодня — дедлайн 🎯',
-            'Учёба — это тоже прокачка персонажа 🎮',
-            'Один маленький шаг к большому диплому 📚',
-            'Мозг загружается… 99% 🧠',
-            'План готов. Ты готов? ⚡',
-            'Каждое выполненное задание — плюс к опыту 🏆',
-            'Не забывай отдыхать, человек 💜',
-            'Твой прогресс важнее идеального плана ✨',
-            'Сначала один пункт, потом следующий ☕',
-            'Даже роботам иногда нужна перезагрузка 🌙',
-        ]
-        rare_phrases = [
-            'Ошибка 404: мотивация не найдена 🤖',
-            'Пиксель рекомендует поспать. Дедлайн против 😴',
-            'Квест обновлён: пережить эту неделю 🎮',
-        ]
-        st.session_state.pixel_splash = random.choice(rare_phrases if random.random() < 0.08 else regular_phrases)
-    pixel_card('Привет! Я Пиксель 👋', st.session_state.pixel_splash, busy_today)
-    if st.button('💬 Поговорить с Пиксель · изменить расписание', use_container_width=True, type='primary', key='open_arunaz'):
+    pixel_card('Привет! Я Пиксель 👋', 'Что запланируем сегодня?')
+    c1,c2=st.columns(2)
+    if c1.button('＋ Новое задание',use_container_width=True,type='primary',key='home_add'):
+        st.session_state.home_target='📚 Мои задания'
+        st.rerun()
+    if c2.button('💬 Спросить Пикселя',use_container_width=True,key='home_pixel'):
         st.session_state.home_target='💬 Пиксель'
         st.rerun()
     tasks=st.session_state.tasks
     done=sum(bool(t.get('done')) for t in tasks)
-    stats=[('📚','Задания',len(tasks)),('✅','Выполнено',done),('📌','Осталось',len(tasks)-done),('✨','Прогресс',f'{done/len(tasks)*100:.0f}%' if tasks else '0%')]
-    st.markdown('<div class="home-stats">'+''.join('<div class="home-stat"><div class="emoji">'+icon+'</div><div class="value">'+str(value)+'</div><div class="caption">'+label+'</div></div>' for icon,label,value in stats)+'</div>',unsafe_allow_html=True)
-    st.progress(done/len(tasks) if tasks else 0)
-    upcoming=ranked()[:5]
-    task_cards=[]
-    for t in upcoming:
-        remaining=days_left(t)
-        timing='Просрочено' if remaining<0 else 'Сегодня' if remaining==0 else f'Через {remaining} дн.'
-        task_cards.append('<div class="home-task"><span class="home-chip">'+html_escape(LEVEL[priority(t)])+'</span><strong>📘 '+html_escape(t['name'])+'</strong><div class="meta">'+html_escape(t['subject'])+' · '+timing+' · '+f"{float(t['hours']):g} ч"+'</div></div>')
-    if not task_cards:
-        task_cards=['<div class="home-task">✨ Всё выполнено! Добавь новое задание.</div>']
-    today=date.today()
-    deadline_dates={date.fromisoformat(t['deadline']) for t in pending()}
-    # Preview uses the same scheduler and saved settings as the full timetable.
-    preview_start=max(today,st.session_state.get('plan_start',today))
-    preview_end=max(preview_start,st.session_state.get('plan_end',today+timedelta(days=6)))
-    preview_end=max(preview_end,today+timedelta(days=6))
-    preview_horizon=max(7,(preview_end-today).days+1)
-    preview_blocked=st.session_state.get('blocked_days',[])
-    preview_df, _, _ = build_schedule(
-        ranked(), st.session_state.get('plan_hours',3), preview_horizon,
-        prefer_weekends=st.session_state.get('plan_weekends',True),
-        allow_overload=False, return_details=True, start_date=preview_start,
-        end_date=preview_end, blocked_dates=preview_blocked, daily_limits=st.session_state.get('arunaz_limits',{}))
-    calendar_cells=[]
-    today_message=''
-    for offset in range(7):
-        day=today+timedelta(days=offset)
-        cls='day'+(' today' if offset==0 else '')+(' deadline' if day in deadline_dates else '')
-        entries=preview_df[preview_df['Дата']==day] if not preview_df.empty else preview_df
-        statuses=entries['Статус'].astype(str).tolist() if not entries.empty else []
-        blocked=day in preview_blocked
-        study=any('Изучен' in x for x in statuses)
-        review=any('Повтор' in x for x in statuses)
-        if blocked:
-            symbol,message='⛔','Занятий нет'
-        elif study and review:
-            symbol,message='📚','Учёба и повторение'
-        elif study:
-            symbol,message='📚','Нужно поучиться'
-        elif review:
-            symbol,message='🔁','Повторение материала'
+    total=len(tasks)
+    c1,c2,c3=st.columns(3)
+    c1.metric('Всего',total)
+    c2.metric('Готово',done)
+    c3.metric('Осталось',total-done)
+    st.progress(done/total if total else 0)
+    left,right=st.columns([3,2])
+    with left:
+        st.subheader('Ближайшие задания')
+        upcoming=ranked()[:5]
+        if not upcoming:
+            st.info('Пока нет активных заданий.')
+        for t in upcoming:
+            remain=days_left(t)
+            timing='Просрочено' if remain<0 else 'Сегодня' if remain==0 else f'{remain} дн.'
+            st.markdown('<div class="home-task"><strong>'+html_escape(t['name'])+'</strong><div class="meta">'+html_escape(t['subject'])+' · '+timing+' · '+f"{float(t['hours']):g} ч"+'</div></div>',unsafe_allow_html=True)
+    with right:
+        st.subheader('Неделя')
+        today=date.today()
+        active=ranked()
+        if active:
+            preview_end=today+timedelta(days=6)
+            preview,_,_=build_schedule(active,st.session_state.get('plan_hours',3),7,
+                prefer_weekends=st.session_state.get('plan_weekends',True),
+                allow_overload=False,return_details=True,start_date=today,end_date=preview_end,
+                blocked_dates=st.session_state.get('blocked_days',[]),
+                daily_limits=st.session_state.get('arunaz_limits',{}))
         else:
-            symbol,message='🌿','Можно отдохнуть'
-        calendar_cells.append('<div class="'+cls+'"><small>'+['Пн','Вт','Ср','Чт','Пт','Сб','Вс'][day.weekday()]+'</small><br>'+str(day.day)+'<div class="home-day-icon">'+symbol+'</div></div>')
-        if offset==0:
-            today_message='<div class="home-day-note">'+symbol+' Сегодня '+message.lower()+'</div>'
-    st.markdown('<div class="home-layout"><section class="home-panel"><h3>📋 Ближайшие задания</h3>'+''.join(task_cards)+'</section><section class="home-panel"><h3>📅 План на 7 дней</h3><div class="home-calendar">'+''.join(calendar_cells)+'</div><div class="home-day-notes">'+today_message+'</div><div class="home-legend">Подробности — в разделе «Расписание».</div></section></div>',unsafe_allow_html=True)
-    c1,c2=st.columns(2)
-    with c1:
-        if st.button('➕ Добавить задание',use_container_width=True,type='primary',key='home_add'):
-            st.session_state.home_target='📚 Мои задания'
-            st.rerun()
-    with c2:
-        if st.button('🗓️ Открыть расписание',use_container_width=True,key='home_schedule'):
-            st.session_state.home_target='🗓️ Расписание'
-            st.rerun()
+            preview=pd.DataFrame()
+        for offset in range(7):
+            day=today+timedelta(days=offset)
+            entries=preview[preview['Дата']==day] if not preview.empty else pd.DataFrame()
+            hours=float(entries['Часов'].sum()) if not entries.empty else 0
+            blocked=day in st.session_state.get('blocked_days',[]) or st.session_state.get('arunaz_limits',{}).get(day.isoformat())==0
+            marker='🔴' if blocked else '🟣' if hours>0 else '🟢'
+            st.markdown(f"{marker} **{day:%d.%m}** · {'Выходной' if blocked else f'{hours:g} ч'}")
+    if st.button('Открыть расписание',use_container_width=True,key='home_schedule'):
+        st.session_state.home_target='🗓️ Расписание'
+        st.rerun()
+
 
 elif page=='📚 Мои задания':
     st.title('Мои задания')
-    st.caption('Добавляй задания и отмечай выполненные')
-    with st.form('add',clear_on_submit=True):
-        name=st.text_input('Название задания')
-        subject=st.text_input('Предмет')
-        task_start=st.date_input('С',value=date.today())
-        deadline=st.date_input('По (дедлайн)',value=date.today()+timedelta(days=3))
-        difficulty=st.slider('Сложность',1,5,3)
-        hours=st.number_input('Необходимое время (часы)',min_value=.5,max_value=100.,value=2.,step=.5)
-        if st.form_submit_button('➕ Добавить задание',type='primary'):
-            if not name.strip() or not subject.strip(): st.error('Заполни название и предмет.')
-            elif task_start > deadline: st.error('Дата «С» не может быть позже даты «По».')
-            else:
-                import uuid
-                st.session_state.tasks.append(dict(id=str(uuid.uuid4()),name=name.strip(),subject=subject.strip(),start_date=task_start.isoformat(),deadline=deadline.isoformat(),difficulty=difficulty,hours=float(hours),done=False))
-                save();st.rerun()
-    st.divider()
-    for t in list(st.session_state.tasks):
-        with st.expander(('✅ ' if t.get('done') else '📌 ')+t['name']+' · '+t['subject']):
-            with st.form('edit_'+t['id']):
-                n=st.text_input('Название',value=t['name'])
-                s=st.text_input('Предмет',value=t['subject'])
-                sd=st.date_input('С',value=date.fromisoformat(t['start_date']) if t.get('start_date') else date.today())
-                d=st.date_input('По (дедлайн)',value=date.fromisoformat(t['deadline']))
-                dif=st.slider('Сложность',1,5,int(t['difficulty']))
-                h=st.number_input('Часы',min_value=.5,max_value=100.,value=float(t['hours']),step=.5)
-                done=st.checkbox('Выполнено',value=bool(t.get('done')))
-                c1,c2=st.columns(2)
-                update=c1.form_submit_button('💾 Сохранить')
-                delete=c2.form_submit_button('🗑️ Удалить')
-                if update:
-                    if sd > d:
-                        st.error('Дата «С» не может быть позже даты «По».')
-                    elif n.strip() and s.strip():
-                        t.update(name=n.strip(),subject=s.strip(),start_date=sd.isoformat(),deadline=d.isoformat(),difficulty=dif,hours=float(h),done=done)
-                        save();st.rerun()
-                    else: st.error('Название и предмет обязательны.')
-                if delete:
-                    st.session_state.tasks=[x for x in st.session_state.tasks if x['id']!=t['id']]
-                    save();st.rerun()
+    total = len(st.session_state.tasks)
+    done_count = sum(bool(t.get('done')) for t in st.session_state.tasks)
+    c1,c2,c3 = st.columns(3)
+    c1.metric('Всего', total)
+    c2.metric('Готово', done_count)
+    c3.metric('Осталось', total-done_count)
+    with st.expander('＋ Новое задание', expanded=not bool(st.session_state.tasks)):
+        with st.form('add', clear_on_submit=True):
+            name=st.text_input('Задание',placeholder='Например, лабораторная №5')
+            subject=st.text_input('Предмет',placeholder='Python')
+            c1,c2=st.columns(2)
+            task_start=c1.date_input('Начало',value=date.today())
+            deadline=c2.date_input('Дедлайн',value=date.today()+timedelta(days=3))
+            c3,c4=st.columns(2)
+            difficulty=c3.select_slider('Сложность',options=[1,2,3,4,5],value=3)
+            hours=c4.number_input('Часы',min_value=.5,max_value=100.,value=2.,step=.5)
+            if st.form_submit_button('Добавить',type='primary',use_container_width=True):
+                if not name.strip() or not subject.strip():
+                    st.error('Заполни задание и предмет.')
+                elif task_start>deadline:
+                    st.error('Проверь даты.')
+                else:
+                    import uuid
+                    st.session_state.tasks.append(dict(id=str(uuid.uuid4()),name=name.strip(),subject=subject.strip(),start_date=task_start.isoformat(),deadline=deadline.isoformat(),difficulty=difficulty,hours=float(hours),done=False))
+                    save()
+                    st.rerun()
+    if st.session_state.tasks:
+        view=st.radio('Показать',options=['Активные','Выполненные','Все'],horizontal=True,key='task_filter')
+        shown=[t for t in st.session_state.tasks if view=='Все' or bool(t.get('done'))==(view=='Выполненные')]
+        if not shown:
+            st.info('Здесь пока пусто.')
+        for t in sorted(shown,key=lambda x:x['deadline']):
+            left, middle, right = st.columns([5,2,2])
+            left.markdown(('~~' if t.get('done') else '**')+html_escape(t['name'])+('~~' if t.get('done') else '**'))
+            left.caption(f"{t['subject']} · {t['deadline']} · {float(t['hours']):g} ч")
+            if middle.button('↩ Вернуть' if t.get('done') else '✓ Готово',key='toggle_'+t['id'],use_container_width=True):
+                t['done']=not bool(t.get('done'))
+                save()
+                st.rerun()
+            if right.button('Изменить',key='open_edit_'+t['id'],use_container_width=True):
+                st.session_state.task_editing=t['id'] if st.session_state.get('task_editing')!=t['id'] else None
+                st.rerun()
+            if st.session_state.get('task_editing')==t['id']:
+                with st.form('edit_'+t['id']):
+                    n=st.text_input('Название',value=t['name'])
+                    subj=st.text_input('Предмет',value=t['subject'])
+                    x1,x2=st.columns(2)
+                    sd=x1.date_input('Начало',value=date.fromisoformat(t.get('start_date') or date.today().isoformat()))
+                    d=x2.date_input('Дедлайн',value=date.fromisoformat(t['deadline']))
+                    x3,x4=st.columns(2)
+                    dif=x3.slider('Сложность',1,5,int(t['difficulty']))
+                    h=x4.number_input('Часы',min_value=.5,max_value=100.,value=float(t['hours']),step=.5)
+                    save_clicked=st.form_submit_button('Сохранить',type='primary')
+                    delete_clicked=st.form_submit_button('Удалить')
+                    if save_clicked:
+                        if not n.strip() or not subj.strip() or sd>d:
+                            st.error('Проверь название, предмет и даты.')
+                        else:
+                            t.update(name=n.strip(),subject=subj.strip(),start_date=sd.isoformat(),deadline=d.isoformat(),difficulty=dif,hours=float(h))
+                            st.session_state.task_editing=None
+                            save()
+                            st.rerun()
+                    if delete_clicked:
+                        st.session_state.tasks=[x for x in st.session_state.tasks if x['id']!=t['id']]
+                        st.session_state.task_editing=None
+                        save()
+                        st.rerun()
 
 elif page=='🧠 AI-анализ':
     st.title('AI-анализ')
-    st.caption('⚡ Высокий · 🟡 Средний · 🟢 Низкий')
     tasks=ranked()
-    if tasks:
-        rows=[]
-        for t in tasks:
-            rows.append({'Задание':t['name'],'Предмет':t['subject'],'Дедлайн':t['deadline'],'Дней осталось':days_left(t),'Сложность':t['difficulty'],'Часы':t['hours'],'Приоритет':LEVEL[priority(t)]})
-        df=pd.DataFrame(rows)
+    if not tasks:
+        st.info('Добавь задание, чтобы увидеть анализ.')
+    else:
         total_hours=sum(float(t['hours']) for t in tasks)
         soon=sum(days_left(t)<=3 for t in tasks)
         high=sum(priority(t)==2 for t in tasks)
-        st.markdown('<div class="home-stats">'+''.join('<div class="home-stat"><div class="emoji">'+icon+'</div><div class="value">'+str(value)+'</div><div class="caption">'+label+'</div></div>' for icon,label,value in [('🧠','В анализе',len(tasks)),('📅','Скоро дедлайн',soon),('⏱️','Нагрузка',f'{total_hours:g} ч'),('⚡','Высокий приоритет',high)])+'</div>',unsafe_allow_html=True)
-        st.subheader('🎯 Приоритеты')
-        for t in tasks[:5]:
-            label=LEVEL[priority(t)]
-            st.markdown('<div class="home-task"><span class="home-chip">'+html_escape(label)+'</span><strong>📚 '+html_escape(t['name'])+'</strong><div class="meta">'+html_escape(t['subject'])+' · '+str(days_left(t))+' дн. до срока · '+f"{float(t['hours']):g} ч"+'</div></div>',unsafe_allow_html=True)
-        by_subject={}
-        for t in tasks:
-            by_subject[t['subject']]=by_subject.get(t['subject'],0)+float(t['hours'])
-        st.subheader('🍩 Нагрузка по предметам')
-        chart_values=list(by_subject.values())
-        palette=['#a66bff','#ff669c','#49bfe9','#63d4a5','#ffc36b','#6e84f6']
-        angle=0
-        stops=[]
-        for i,value in enumerate(chart_values):
-            next_angle=angle+360*value/total_hours if total_hours else angle
-            stops.append(palette[i%len(palette)]+' '+f'{angle:.2f}deg '+f'{next_angle:.2f}deg')
-            angle=next_angle
-        legend=''.join('<div class="donut-legend"><span style="background:'+palette[i%len(palette)]+'"></span>'+html_escape(subject)+' · '+f'{hours:g} ч'+'</div>' for i,(subject,hours) in enumerate(by_subject.items()))
-        st.markdown('<div class="donut-panel"><div class="donut" style="background:conic-gradient('+','.join(stops)+')"><div class="donut-center">'+f'{total_hours:g} ч'+'<small>всего</small></div></div><div class="donut-labels">'+legend+'</div></div>',unsafe_allow_html=True)
-        with st.expander('📋 Все приоритеты'):
-            st.dataframe(df,use_container_width=True,hide_index=True)
-        st.subheader('🎯 Оценка задания')
-        selected_id = st.selectbox('Выбери задание', [t['id'] for t in tasks], format_func=lambda task_id: next((t['name'] + ' · ' + t['subject'] for t in tasks if t['id'] == task_id), 'Задание'))
-        selected = next(t for t in tasks if t['id'] == selected_id)
-        predicted, confidence, reasons = explain(MODEL, features(selected), days_left(selected))
-        st.metric('🎯 Приоритет',LEVEL[predicted])
-        st.caption(f'Оценка модели: {confidence:.0%} · не гарантия правильности')
-        with st.expander('🧠 Почему такой приоритет?'):
-            st.write(f'Факторы: {reasons}. Это описание входных признаков, а не точное объяснение внутренней логики модели.')
-        with st.expander('⚙️ Как работает модель?'):
-            st.caption('Random Forest (120 деревьев). ' + ('Обучена на пользовательских оценках.' if REAL_MODE else 'Демонстрационный режим: обучена на синтетических примерах по правилам.'))
-            st.write('Важность признаков:')
-            st.bar_chart(pd.Series(MODEL.feature_importances_, index=FEATURE_NAMES))
-        with st.expander('🎓 Обучить AI — моя оценка', expanded=False):
-            with st.form('priority_feedback'):
-                corrected = st.selectbox('Какой приоритет правильный по твоему мнению?', [0, 1, 2], format_func=lambda x: LEVEL[x], index=predicted)
-                if st.form_submit_button('🧠 Сохранить оценку для обучения'):
-                    try:
-                        add_feedback(features(selected), corrected)
-                        st.success('Оценка сохранена. После 12 оценок с минимум двумя классами модель переключится на обучение по ним.')
-                        st.rerun()
-                    except OSError as error:
-                        st.error(f'Не удалось сохранить оценку: {error}')
-        with st.expander('📊 Распределение приоритетов'):
-            st.bar_chart(df['Приоритет'].value_counts())
-        first=tasks[0]
-        st.success(f"Рекомендуем начать с «{first['name']}» ({first['subject']}): приоритет {LEVEL[priority(first)]}, срок {first['deadline']}, примерно {first['hours']} ч.")
-    else: st.info('Добавь хотя бы одно невыполненное задание.')
+        c1,c2,c3=st.columns(3)
+        c1.metric('Заданий',len(tasks))
+        c2.metric('Срочных',high)
+        c3.metric('Часов',f'{total_hours:g}')
+        st.subheader('Приоритеты')
+        for t in tasks[:8]:
+            level=priority(t)
+            marker=['🟢','🟡','🔴'][level]
+            with st.container(border=True):
+                left,right=st.columns([5,2])
+                left.markdown(f"**{html_escape(t['name'])}**")
+                left.caption(f"{t['subject']} · {t['deadline']} · {float(t['hours']):g} ч")
+                right.markdown(marker+' '+LEVEL[level])
+        with st.expander('Посмотреть все'):
+            rows=[{'Задание':t['name'],'Предмет':t['subject'],'Дедлайн':t['deadline'],'Часы':t['hours'],'Приоритет':LEVEL[priority(t)]} for t in tasks]
+            st.dataframe(pd.DataFrame(rows),use_container_width=True,hide_index=True)
+        with st.expander('Почему такой приоритет?'):
+            selected_id=st.selectbox('Задание',[t['id'] for t in tasks],format_func=lambda i:next(t['name'] for t in tasks if t['id']==i))
+            selected=next(t for t in tasks if t['id']==selected_id)
+            predicted,confidence,reasons=explain(MODEL,features(selected),days_left(selected))
+            st.metric('Приоритет',LEVEL[predicted])
+            st.caption(f'Оценка модели: {confidence:.0%} · {reasons}')
+        with st.expander('Графики'):
+            by_subject={}
+            for t in tasks:
+                by_subject[t['subject']]=by_subject.get(t['subject'],0)+float(t['hours'])
+            st.bar_chart(pd.Series(by_subject,name='Часы'))
+            st.bar_chart(pd.Series([sum(priority(t)==i for t in tasks) for i in range(3)],index=['Низкий','Средний','Высокий']))
+        with st.expander('Обучить AI'):
+            st.caption('Random Forest · 120 деревьев · '+('Пользовательские оценки' if REAL_MODE else 'Демонстрационные данные'))
+            chosen=st.selectbox('Задание для оценки',[t['id'] for t in tasks],format_func=lambda i:next(t['name'] for t in tasks if t['id']==i),key='ai_feedback_task')
+            item=next(t for t in tasks if t['id']==chosen)
+            corrected=st.selectbox('Правильный приоритет',[0,1,2],format_func=lambda i:LEVEL[i],key='ai_feedback_level')
+            if st.button('Сохранить оценку',type='primary'):
+                try:
+                    add_feedback(features(item),corrected)
+                    st.success('Оценка сохранена.')
+                except OSError as error:
+                    st.error(str(error))
 
 elif page=='💬 Пиксель':
     from pixel_agent import interpret_pixel, validate_task_fields
     import re
     import uuid
     st.title('Пиксель')
-    st.caption('Пиксель видит задания, приоритеты, настройки и расписание. Любые изменения — после подтверждения.')
+    st.caption('Задания · расписание · вопросы')
     gemini_key = st.secrets.get('GEMINI_API_KEY', '')
     if 'arunaz_messages' not in st.session_state:
         st.session_state.arunaz_messages = [{'role':'assistant','content':'Привет! Я Пиксель. Могу показать план, объяснить приоритеты, добавить или изменить задания и освободить день.'}]
@@ -499,7 +435,7 @@ elif page=='💬 Пиксель':
         if re.search(r'прогресс|обзор|что у меня', q): return 'overview'
         return 'chat'
 
-    st.caption('Примеры: «Покажи расписание на завтра», «Добавь лабораторную по Python», «Перенеси дедлайн», «Отметь задание выполненным», «Освободи субботу», «Скачай Excel».')
+    st.caption('Например: «Покажи завтра» · «Добавь задание» · «Освободи выходные»')
     for m in st.session_state.arunaz_messages[-35:]:
         with st.chat_message(m['role']):
             st.write(m['content'])
@@ -725,8 +661,8 @@ elif page=='💬 Пиксель':
 elif page=='🗓️ Расписание':
     st.title('Расписание')
     tasks=ranked()
-    per_day=st.slider('⏱️ Часов в день',1,12,3,key='plan_hours')
-    auto_horizon=st.checkbox('📅 До последнего дедлайна',value=True,key='plan_auto_horizon')
+    per_day=st.slider('Часов в день',1,12,3,key='plan_hours')
+    auto_horizon=st.checkbox('До последнего дедлайна',value=True,key='plan_auto_horizon')
     if auto_horizon and tasks:
         last_deadline=max(date.fromisoformat(t['deadline']) for t in tasks)
         horizon=max(1,min(365,(last_deadline-date.today()).days+1))
@@ -734,18 +670,18 @@ elif page=='🗓️ Расписание':
         horizon=st.slider('📆 Дней в плане',1,365,14,key='plan_horizon')
     default_end=date.today()+timedelta(days=horizon-1)
     # A persisted date_input key otherwise keeps the old end date after a new task is added.
-    if auto_horizon and tasks:
+    if auto_horizon and tasks and st.session_state.get('plan_end') != max(st.session_state.get('plan_start',date.today()),default_end):
         st.session_state['plan_end']=max(st.session_state.get('plan_start',date.today()),default_end)
     if 'blocked_days' not in st.session_state:
         st.session_state.blocked_days=[]
-    with st.expander('⚙️ Даты и выходные',expanded=False):
+    with st.expander('Настройки',expanded=False):
         c1,c2=st.columns(2)
         with c1:
             start_date=st.date_input('С',value=date.today(),min_value=date.today(),key='plan_start')
         with c2:
             end_date=st.date_input('По',value=max(start_date,default_end),min_value=start_date,key='plan_end')
         prefer_weekends=st.checkbox('🌿 Отдыхать по выходным',value=True,key='plan_weekends')
-    with st.expander('🚫 Свободные дни', expanded=False):
+    with st.expander('Свободные дни', expanded=False):
         with st.form('schedule_block_range'):
             st.caption('Выбери один день или период без учёбы.')
             bc1, bc2 = st.columns(2)
@@ -775,7 +711,7 @@ elif page=='🗓️ Расписание':
                 st.session_state.blocked_days = []
                 save()
                 st.rerun()
-    with st.expander('⏱️ Время по дням', expanded=False):
+    with st.expander('Время по дням', expanded=False):
         st.caption('Можно уменьшить или увеличить время в конкретный день. 0 часов = выходной.')
         with st.form('schedule_day_limit'):
             lc1, lc2 = st.columns(2)
@@ -800,26 +736,27 @@ elif page=='🗓️ Расписание':
                 save()
                 st.rerun()
     blocked_dates=[d for d in st.session_state.blocked_days if start_date <= d <= end_date]
-    st.caption(f'📅 {start_date:%d.%m} – {end_date:%d.%m} · ⏱️ {per_day} ч/день · ⛔ {len(blocked_dates)} недоступных дней')
+    st.caption(f'{start_date:%d.%m} — {end_date:%d.%m}  ·  {per_day} ч/день  ·  {len(blocked_dates)} свободных дней')
     if end_date < default_end:
         st.warning('Выбранный период короче планового. Часть заданий может не поместиться.')
     if tasks:
+        horizon=max(horizon,(end_date-date.today()).days+1)
         regular, regular_missing, regular_info = build_schedule(
             tasks, per_day, horizon, prefer_weekends=prefer_weekends,
             allow_overload=False, return_details=True, start_date=start_date, end_date=end_date, blocked_dates=blocked_dates, daily_limits=st.session_state.get('arunaz_limits',{}))
         smart, smart_missing, smart_info = build_schedule(
             tasks, per_day, horizon, prefer_weekends=prefer_weekends,
             allow_overload=True, return_details=True, start_date=start_date, end_date=end_date, blocked_dates=blocked_dates)
-        st.caption('Мой режим учитывает твои ограничения. Оптимизированный может предложить больше часов.')
-        tab1, tab2 = st.tabs(['👤 Мой режим', '🧠 Оптимизированный план'])
+        st.caption('Выбери режим')
+        tab1, tab2 = st.tabs(['Мой режим', 'Оптимизированный'])
         for tab, df, missing, details, name, filename in [
             (tab1, regular, regular_missing, regular_info, 'Мой режим', 'study_plan_my_limit.xlsx'),
             (tab2, smart, smart_missing, smart_info, 'Оптимизированный план', 'study_plan_optimized.xlsx')
         ]:
             with tab:
                 c1,c2=st.columns(2)
-                c1.metric('В день', f"{details['daily_limit']:g} ч")
-                c2.metric('В плане', f"{df['Часов'].sum():.1f} ч")
+                c1.metric('Лимит', f"{details['daily_limit']:g} ч/день")
+                c2.metric('Запланировано', f"{df['Часов'].sum():.1f} ч")
                 if details['daily_limit'] > per_day:
                     st.warning(f"Оптимизированный вариант увеличивает дневной лимит с {per_day:g} до {details['daily_limit']:g} ч. Это рекомендация, а не обязательство.")
                 for message in details['warnings']:
@@ -827,16 +764,16 @@ elif page=='🗓️ Расписание':
                 if missing:
                     st.error(f"Не распределено {details['unplanned_hours']:g} ч основного изучения. Этот вариант частичный.")
                 week_view(df, filename)
-                with st.expander('📋 Подробная таблица и график'):
+                with st.expander('Таблица и график'):
                     st.dataframe(df, use_container_width=True, hide_index=True)
                     st.bar_chart(df.groupby('Дата')['Часов'].sum())
-                st.download_button(f'📥 Скачать: {name}', export_excel(df),
+                st.download_button('Скачать Excel', export_excel(df),
                     file_name=filename,
                     mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                     key=filename, type='primary')
     else:
         st.info('Добавь задания для создания расписания.')
-    st.caption('Расписание создаёт алгоритм с учётом дедлайнов и отдыха; Random Forest отдельно оценивает приоритеты задач.')
+
 
 
 # Persist the final state after all page actions, not the state from before them.
