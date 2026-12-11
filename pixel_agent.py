@@ -135,11 +135,11 @@ def interpret_pixel(messages, api_key, context):
                 if "generateContent" in m.get("supportedGenerationMethods", [])]
 
     result = None
-    candidates = [MODEL]
+    candidates = [MODEL, "gemini-2.5-flash-lite", "gemini-2.0-flash"]
     tried_single_turn = set()
     last_error = None
     for model in candidates:
-        for attempt in range(3):
+        for attempt in range(2):
             try:
                 result = request_model(model)
                 break
@@ -166,7 +166,7 @@ def interpret_pixel(messages, api_key, context):
                     raise RuntimeError("Gemini отклонил запрос (400): " +
                                        (google_error[:320] or "неверный формат запроса")) from None
                 if exc.code == 404:
-                    if len(candidates) == 1:
+                    if not any(m.startswith("gemini-") and m not in ("gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash") for m in candidates):
                         try:
                             names = available_models()
                             alternatives = [m for m in names if "flash" in m.lower() and m != MODEL and not any(tag in m.lower() for tag in ("tts", "audio", "image", "live", "embedding", "thinking", "computer"))]
@@ -174,11 +174,11 @@ def interpret_pixel(messages, api_key, context):
                         except (HTTPError, URLError, TimeoutError, ValueError):
                             pass
                     break
-                if exc.code in (429, 500, 502, 503, 504) and attempt < 2:
+                if exc.code in (429, 500, 502, 503, 504) and attempt < 1:
                     time.sleep(1.5 * (attempt + 1))
                     continue
                 if exc.code in (429, 500, 502, 503, 504):
-                    raise RuntimeError("Gemini временно перегружен. Попробуй через минуту.") from None
+                    break
                 raise RuntimeError("Gemini HTTP " + str(exc.code) + ". Проверь API Key и доступ к модели.") from None
             except (URLError, TimeoutError):
                 if attempt < 2:
@@ -195,7 +195,17 @@ def interpret_pixel(messages, api_key, context):
     try:
         action = json.loads(raw)
     except (ValueError, TypeError):
-        raise RuntimeError("Gemini вернул некорректный ответ.") from None
+        # Some models return prose or fenced JSON even when JSON was requested.
+        cleaned = raw.strip()
+        if cleaned.startswith("```"):
+            cleaned = re.sub(r"^```(?:json)?\\s*|\\s*```$", "", cleaned, flags=re.I).strip()
+        try:
+            action = json.loads(cleaned)
+        except (ValueError, TypeError):
+            if cleaned:
+                action = {"intent": "chat", "reply": cleaned[:1800]}
+            else:
+                raise RuntimeError("Gemini не вернул текст ответа. Попробуй ещё раз.") from None
     if not isinstance(action, dict):
         raise RuntimeError("Некорректный формат Gemini.")
     intent = action.get("intent")
