@@ -171,89 +171,56 @@ if 'home_target' in st.session_state:
 page=st.sidebar.radio('Навигация',['🏠 Главная','📚 Мои задания','🧠 AI-анализ','🗓️ Расписание','💬 Пиксель'],key='main_page')
 
 if page=='🏠 Главная':
-    busy_today=sum(float(t['hours']) for t in pending() if days_left(t)<=1)>4
-    if 'pixel_splash' not in st.session_state:
-        regular_phrases = [
-            'Главный босс сегодня — дедлайн 🎯',
-            'Учёба — это тоже прокачка персонажа 🎮',
-            'Один маленький шаг к большому диплому 📚',
-            'Мозг загружается… 99% 🧠',
-            'План готов. Ты готов? ⚡',
-            'Каждое выполненное задание — плюс к опыту 🏆',
-            'Не забывай отдыхать, человек 💜',
-            'Твой прогресс важнее идеального плана ✨',
-            'Сначала один пункт, потом следующий ☕',
-            'Даже роботам иногда нужна перезагрузка 🌙',
-        ]
-        rare_phrases = [
-            'Ошибка 404: мотивация не найдена 🤖',
-            'Пиксель рекомендует поспать. Дедлайн против 😴',
-            'Квест обновлён: пережить эту неделю 🎮',
-        ]
-        st.session_state.pixel_splash = random.choice(rare_phrases if random.random() < 0.08 else regular_phrases)
-    pixel_card('Привет! Я Пиксель 👋', st.session_state.pixel_splash, busy_today)
-    if st.button('💬 Поговорить с Пиксель · изменить расписание', use_container_width=True, type='primary', key='open_arunaz'):
+    pixel_card('Привет! Я Пиксель 👋', 'Что запланируем сегодня?')
+    c1,c2=st.columns(2)
+    if c1.button('＋ Новое задание',use_container_width=True,type='primary',key='home_add'):
+        st.session_state.home_target='📚 Мои задания'
+        st.rerun()
+    if c2.button('💬 Спросить Пикселя',use_container_width=True,key='home_pixel'):
         st.session_state.home_target='💬 Пиксель'
         st.rerun()
     tasks=st.session_state.tasks
     done=sum(bool(t.get('done')) for t in tasks)
-    stats=[('📚','Задания',len(tasks)),('✅','Выполнено',done),('📌','Осталось',len(tasks)-done),('✨','Прогресс',f'{done/len(tasks)*100:.0f}%' if tasks else '0%')]
-    st.markdown('<div class="home-stats">'+''.join('<div class="home-stat"><div class="emoji">'+icon+'</div><div class="value">'+str(value)+'</div><div class="caption">'+label+'</div></div>' for icon,label,value in stats)+'</div>',unsafe_allow_html=True)
-    st.progress(done/len(tasks) if tasks else 0)
-    upcoming=ranked()[:5]
-    task_cards=[]
-    for t in upcoming:
-        remaining=days_left(t)
-        timing='Просрочено' if remaining<0 else 'Сегодня' if remaining==0 else f'Через {remaining} дн.'
-        task_cards.append('<div class="home-task"><span class="home-chip">'+html_escape(LEVEL[priority(t)])+'</span><strong>📘 '+html_escape(t['name'])+'</strong><div class="meta">'+html_escape(t['subject'])+' · '+timing+' · '+f"{float(t['hours']):g} ч"+'</div></div>')
-    if not task_cards:
-        task_cards=['<div class="home-task">✨ Всё выполнено! Добавь новое задание.</div>']
-    today=date.today()
-    deadline_dates={date.fromisoformat(t['deadline']) for t in pending()}
-    # Preview uses the same scheduler and saved settings as the full timetable.
-    preview_start=max(today,st.session_state.get('plan_start',today))
-    preview_end=max(preview_start,st.session_state.get('plan_end',today+timedelta(days=6)))
-    preview_end=max(preview_end,today+timedelta(days=6))
-    preview_horizon=max(7,(preview_end-today).days+1)
-    preview_blocked=st.session_state.get('blocked_days',[])
-    preview_df, _, _ = build_schedule(
-        ranked(), st.session_state.get('plan_hours',3), preview_horizon,
-        prefer_weekends=st.session_state.get('plan_weekends',True),
-        allow_overload=False, return_details=True, start_date=preview_start,
-        end_date=preview_end, blocked_dates=preview_blocked, daily_limits=st.session_state.get('arunaz_limits',{}))
-    calendar_cells=[]
-    today_message=''
-    for offset in range(7):
-        day=today+timedelta(days=offset)
-        cls='day'+(' today' if offset==0 else '')+(' deadline' if day in deadline_dates else '')
-        entries=preview_df[preview_df['Дата']==day] if not preview_df.empty else preview_df
-        statuses=entries['Статус'].astype(str).tolist() if not entries.empty else []
-        blocked=day in preview_blocked
-        study=any('Изучен' in x for x in statuses)
-        review=any('Повтор' in x for x in statuses)
-        if blocked:
-            symbol,message='⛔','Занятий нет'
-        elif study and review:
-            symbol,message='📚','Учёба и повторение'
-        elif study:
-            symbol,message='📚','Нужно поучиться'
-        elif review:
-            symbol,message='🔁','Повторение материала'
+    total=len(tasks)
+    c1,c2,c3=st.columns(3)
+    c1.metric('Всего',total)
+    c2.metric('Готово',done)
+    c3.metric('Осталось',total-done)
+    st.progress(done/total if total else 0)
+    left,right=st.columns([3,2])
+    with left:
+        st.subheader('Ближайшие задания')
+        upcoming=ranked()[:5]
+        if not upcoming:
+            st.info('Пока нет активных заданий.')
+        for t in upcoming:
+            remain=days_left(t)
+            timing='Просрочено' if remain<0 else 'Сегодня' if remain==0 else f'{remain} дн.'
+            st.markdown('<div class="home-task"><strong>'+html_escape(t['name'])+'</strong><div class="meta">'+html_escape(t['subject'])+' · '+timing+' · '+f"{float(t['hours']):g} ч"+'</div></div>',unsafe_allow_html=True)
+    with right:
+        st.subheader('Неделя')
+        today=date.today()
+        active=ranked()
+        if active:
+            preview_end=today+timedelta(days=6)
+            preview,_,_=build_schedule(active,st.session_state.get('plan_hours',3),7,
+                prefer_weekends=st.session_state.get('plan_weekends',True),
+                allow_overload=False,return_details=True,start_date=today,end_date=preview_end,
+                blocked_dates=st.session_state.get('blocked_days',[]),
+                daily_limits=st.session_state.get('arunaz_limits',{}))
         else:
-            symbol,message='🌿','Можно отдохнуть'
-        calendar_cells.append('<div class="'+cls+'"><small>'+['Пн','Вт','Ср','Чт','Пт','Сб','Вс'][day.weekday()]+'</small><br>'+str(day.day)+'<div class="home-day-icon">'+symbol+'</div></div>')
-        if offset==0:
-            today_message='<div class="home-day-note">'+symbol+' Сегодня '+message.lower()+'</div>'
-    st.markdown('<div class="home-layout"><section class="home-panel"><h3>📋 Ближайшие задания</h3>'+''.join(task_cards)+'</section><section class="home-panel"><h3>📅 План на 7 дней</h3><div class="home-calendar">'+''.join(calendar_cells)+'</div><div class="home-day-notes">'+today_message+'</div><div class="home-legend">Подробности — в разделе «Расписание».</div></section></div>',unsafe_allow_html=True)
-    c1,c2=st.columns(2)
-    with c1:
-        if st.button('➕ Добавить задание',use_container_width=True,type='primary',key='home_add'):
-            st.session_state.home_target='📚 Мои задания'
-            st.rerun()
-    with c2:
-        if st.button('🗓️ Открыть расписание',use_container_width=True,key='home_schedule'):
-            st.session_state.home_target='🗓️ Расписание'
-            st.rerun()
+            preview=pd.DataFrame()
+        for offset in range(7):
+            day=today+timedelta(days=offset)
+            entries=preview[preview['Дата']==day] if not preview.empty else pd.DataFrame()
+            hours=float(entries['Часов'].sum()) if not entries.empty else 0
+            blocked=day in st.session_state.get('blocked_days',[]) or st.session_state.get('arunaz_limits',{}).get(day.isoformat())==0
+            marker='🔴' if blocked else '🟣' if hours>0 else '🟢'
+            st.markdown(f"{marker} **{day:%d.%m}** · {'Выходной' if blocked else f'{hours:g} ч'}")
+    if st.button('Открыть расписание',use_container_width=True,key='home_schedule'):
+        st.session_state.home_target='🗓️ Расписание'
+        st.rerun()
+
 
 elif page=='📚 Мои задания':
     st.title('Мои задания')
@@ -284,12 +251,12 @@ elif page=='📚 Мои задания':
                     save()
                     st.rerun()
     if st.session_state.tasks:
-        view=st.segmented_control('Показать',options=['Активные','Выполненные','Все'],default='Активные',key='task_filter')
+        view=st.radio('Показать',options=['Активные','Выполненные','Все'],horizontal=True,key='task_filter')
         shown=[t for t in st.session_state.tasks if view=='Все' or bool(t.get('done'))==(view=='Выполненные')]
         if not shown:
             st.info('Здесь пока пусто.')
         for t in sorted(shown,key=lambda x:x['deadline']):
-            left, middle, right = st.columns([5,2,2],vertical_alignment='center')
+            left, middle, right = st.columns([5,2,2])
             left.markdown(('~~' if t.get('done') else '**')+html_escape(t['name'])+('~~' if t.get('done') else '**'))
             left.caption(f"{t['subject']} · {t['deadline']} · {float(t['hours']):g} ч")
             if middle.button('↩ Вернуть' if t.get('done') else '✓ Готово',key='toggle_'+t['id'],use_container_width=True):
@@ -343,7 +310,7 @@ elif page=='🧠 AI-анализ':
             level=priority(t)
             marker=['🟢','🟡','🔴'][level]
             with st.container(border=True):
-                left,right=st.columns([5,2],vertical_alignment='center')
+                left,right=st.columns([5,2])
                 left.markdown(f"**{html_escape(t['name'])}**")
                 left.caption(f"{t['subject']} · {t['deadline']} · {float(t['hours']):g} ч")
                 right.markdown(marker+' '+LEVEL[level])
