@@ -107,6 +107,12 @@ def interpret_pixel(messages, api_key, context):
     history = [{"role": "model" if m.get("role") == "assistant" else "user",
                 "parts": [{"text": str(m.get("content", ""))[:2200]}]}
                for m in messages[-30:] if m.get("role") in ("assistant", "user")]
+    # Keep only conversation from the first user turn; older assistant-only
+    # introductions are not valid conversation starts on every Gemini model.
+    while history and history[0]["role"] != "user":
+        history.pop(0)
+    if not history:
+        history = [{"role": "user", "parts": [{"text": "Привет"}]}]
     payload = {"systemInstruction": {"parts": [{"text": instruction}]},
                "contents": history,
                "generationConfig": {"temperature": 0.15, "maxOutputTokens": 1300,
@@ -138,6 +144,15 @@ def interpret_pixel(messages, api_key, context):
                 break
             except HTTPError as exc:
                 last_error = exc.code
+                try:
+                    detail = json.loads(exc.read().decode("utf-8", errors="replace"))
+                    google_error = detail.get("error", {}).get("message", "")
+                except (ValueError, UnicodeError):
+                    google_error = ""
+                if exc.code == 400:
+                    # Expose the actual Google validation reason, not a misleading key error.
+                    raise RuntimeError("Gemini отклонил запрос (400): " +
+                                       (google_error[:320] or "неверный формат запроса")) from None
                 if exc.code == 404:
                     if len(candidates) == 1:
                         try:
