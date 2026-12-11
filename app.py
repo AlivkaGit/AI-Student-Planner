@@ -16,18 +16,18 @@ DATA = Path(__file__).with_name('tasks.json')
 st.markdown("""<style>
 /* One light visual system. Streamlit widget colours come from config.toml. */
 /* Compact dashboard: show key information without scrolling at desktop heights. */
-.dashboard-greeting { padding: 15px 24px !important; min-height: 0 !important; margin-bottom: 10px !important; }
-.dashboard-greeting h1 { font-size: 1.45rem !important; margin: 4px 0 !important; }
-.dashboard-greeting p { margin: 0 !important; font-size: .82rem !important; }
-.dashboard-greeting .greeting-icon { font-size: 1.65rem !important; }
-.date-strip { margin: 6px 0 10px !important; gap: 7px !important; }
-.date-tile { min-height: 68px !important; padding: 7px 5px !important; }
-.date-tile strong { font-size: 1.15rem !important; }
-.date-tile small, .date-tile span { font-size: .7rem !important; }
-.task-card { padding: 9px 12px !important; margin-bottom: 7px !important; }
+.dashboard-greeting { padding: 22px 27px !important; min-height: 0 !important; margin-bottom: 10px !important; }
+.dashboard-greeting h1 { font-size: 1.72rem !important; margin: 6px 0 !important; }
+.dashboard-greeting p { margin: 0 !important; font-size: .91rem !important; }
+.dashboard-greeting .greeting-icon { font-size: 2rem !important; }
+.date-strip { margin: 13px 0 17px !important; gap: 7px !important; }
+.date-tile { min-height: 91px !important; padding: 13px 8px !important; }
+.date-tile strong { font-size: 1.38rem !important; }
+.date-tile small, .date-tile span { font-size: .79rem !important; }
+.task-card { padding: 15px 17px !important; margin-bottom: 10px !important; }
 .task-card p { margin: 3px 0 0 !important; }
-[data-testid="stMetric"] { padding: 11px 15px !important; }
-[data-testid="stMetricValue"] { font-size: 1.55rem !important; }
+[data-testid="stMetric"] { padding: 17px 19px !important; }
+[data-testid="stMetricValue"] { font-size: 1.85rem !important; }
 .block-container { padding-top: 1.15rem !important; }
 
 :root { color-scheme: light; }
@@ -260,7 +260,7 @@ if page=='🏠 Главная':
             st.rerun()
     with right:
         st.subheader('Нагрузка на неделю')
-        st.bar_chart(pd.DataFrame(day_hours).set_index('День'),color='#9475E8',height=165)
+        st.bar_chart(pd.DataFrame(day_hours).set_index('День'),color='#9475E8',height=225)
 
 elif page=='📚 Мои задания':
     st.title('Мои задания')
