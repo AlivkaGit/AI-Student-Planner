@@ -704,7 +704,6 @@ elif page=='💬 Пиксель':
 elif page=='🗓️ Расписание':
     st.title('Расписание')
     tasks=ranked()
-    st.caption('Твой учебный календарь')
     st.markdown('''<style>
     div[data-testid="stTabs"] button {border-radius:12px!important;padding:10px 16px!important}
     div[data-testid="stMetric"] {background:white;border:1px solid #ebe5f7;border-radius:16px;padding:14px}
@@ -723,16 +722,16 @@ elif page=='🗓️ Расписание':
         st.session_state['plan_end']=max(st.session_state.get('plan_start',date.today()),default_end)
     if 'blocked_days' not in st.session_state:
         st.session_state.blocked_days=[]
-    with st.expander('📅 Период планирования',expanded=False):
+    action_cols=st.columns(4,gap='small')
+    with action_cols[0].popover('📅 Даты',use_container_width=True):
         c1,c2=st.columns(2)
         with c1:
             start_date=st.date_input('С',value=date.today(),min_value=date.today(),key='plan_start')
         with c2:
             end_date=st.date_input('По',value=max(start_date,default_end),min_value=start_date,key='plan_end')
         prefer_weekends=st.session_state.get('plan_weekends',True)
-    with st.expander('🌿 Выходные и отпуск', expanded=False):
+    with action_cols[1].popover('🌿 Отдых',use_container_width=True):
         with st.form('schedule_block_range'):
-            st.caption('Выбери один день или период без учёбы.')
             bc1, bc2 = st.columns(2)
             block_start = bc1.date_input('С', value=start_date, min_value=start_date, max_value=end_date, key='block_start')
             block_end = bc2.date_input('По', value=start_date, min_value=start_date, max_value=end_date, key='block_end')
@@ -760,8 +759,7 @@ elif page=='🗓️ Расписание':
                 st.session_state.blocked_days = []
                 save()
                 st.rerun()
-    with st.expander('⏱ Часы по датам', expanded=False):
-        st.caption('Можно уменьшить или увеличить время в конкретный день. 0 часов = выходной.')
+    with action_cols[2].popover('⏱ Время',use_container_width=True):
         with st.form('schedule_day_limit'):
             lc1, lc2 = st.columns(2)
             limit_day = lc1.date_input('Дата', value=start_date, min_value=start_date, max_value=end_date, key='limit_day')
@@ -785,16 +783,15 @@ elif page=='🗓️ Расписание':
                 save()
                 st.rerun()
     blocked_dates=[d for d in st.session_state.blocked_days if start_date <= d <= end_date]
-    st.caption(f'{start_date:%d.%m} — {end_date:%d.%m}  ·  {per_day} ч/день  ·  {len(blocked_dates)} свободных дней')
-    with st.expander('⚙️ Общие параметры',expanded=False):
+    with action_cols[3].popover('⚙️ Настройки',use_container_width=True):
         st.slider('Часов в день',1,12,3,key='plan_hours')
         st.checkbox('До последнего дедлайна',value=True,key='plan_auto_horizon')
         st.checkbox('🌿 Отдыхать по выходным',value=True,key='plan_weekends')
     quick1,quick2=st.columns(2)
-    if quick1.button('💬 Попросить Пикселя',use_container_width=True,key='schedule_pixel_quick'):
+    if quick1.button('💬 Пиксель',use_container_width=True,key='schedule_pixel_quick'):
         st.session_state.home_target='💬 Пиксель'
         st.rerun()
-    if quick2.button('➕ Добавить задание',use_container_width=True,key='schedule_new_task'):
+    if quick2.button('➕ Задание',use_container_width=True,key='schedule_new_task'):
         st.session_state.home_target='📚 Мои задания'
         st.rerun()
     if end_date < default_end:
