@@ -136,6 +136,7 @@ def interpret_pixel(messages, api_key, context):
 
     result = None
     candidates = [MODEL]
+    tried_single_turn = set()
     last_error = None
     for model in candidates:
         for attempt in range(3):
@@ -150,14 +151,25 @@ def interpret_pixel(messages, api_key, context):
                 except (ValueError, UnicodeError):
                     google_error = ""
                 if exc.code == 400:
-                    # Expose the actual Google validation reason, not a misleading key error.
+                    # Some preview models reject multi-turn chat; retry once
+                    # with only the current user message while preserving
+                    # system context and the app's full current state.
+                    if "Multiturn chat is not enabled" in google_error and model not in tried_single_turn:
+                        tried_single_turn.add(model)
+                        payload["contents"] = [history[-1]] if history[-1]["role"] == "user" else [
+                            {"role": "user", "parts": [{"text": str(messages[-1].get("content", ""))}]}]
+                        try:
+                            result = request_model(model)
+                            break
+                        except HTTPError as retry_exc:
+                            raise RuntimeError("Gemini HTTP " + str(retry_exc.code) + " при повторном запросе.") from None
                     raise RuntimeError("Gemini отклонил запрос (400): " +
                                        (google_error[:320] or "неверный формат запроса")) from None
                 if exc.code == 404:
                     if len(candidates) == 1:
                         try:
                             names = available_models()
-                            alternatives = [m for m in names if "flash" in m.lower() and m != MODEL]
+                            alternatives = [m for m in names if "flash" in m.lower() and m != MODEL and not any(tag in m.lower() for tag in ("tts", "audio", "image", "live", "embedding", "thinking", "computer"))]
                             candidates.extend(alternatives[:4])
                         except (HTTPError, URLError, TimeoutError, ValueError):
                             pass
