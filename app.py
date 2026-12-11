@@ -396,10 +396,66 @@ elif page=='💬 Пиксель':
             return_details=True, blocked_dates=st.session_state.get('blocked_days', []),
             daily_limits=limits)
 
+    # Read-only Pixel commands use the same live task state and scheduling engine as the site.
+    # No Gemini call is needed to inspect the user's own planner.
+    def pixel_readonly(text):
+        import re
+        q = text.lower().replace('ё', 'е')
+        # Requests to change availability must continue through Gemini's confirmation flow.
+        if re.search(r'перенес|перестав|измени|поменя|освобод|убери|поставь|сделай.*(?:минут|час)|не могу заниматься|не хочу заниматься', q):
+            return None
+        wants_export = bool(re.search(r'эксел|excel|xlsx|скача|выгруз|экспорт', q))
+        wants_schedule = bool(re.search(r'расписан|план на|заняти|что учить|учебн.*план', q))
+        wants_tasks = bool(re.search(r'задан|дедлайн|срочн|приоритет|что делать|нагрузк|прогресс', q))
+        if not (wants_export or wants_schedule or wants_tasks):
+            return None
+        items = ranked()
+        if wants_schedule or wants_export:
+            df, missing, details = schedule_feasibility(st.session_state.get('arunaz_limits', {}))
+            if df is None or df.empty:
+                st.session_state.pixel_show_schedule = False
+                return 'В расписании пока нет занятий. Добавь задания во вкладке «Мои задания».'
+            st.session_state.pixel_show_schedule = True
+            st.session_state.pixel_export = wants_export
+            now = date.today()
+            if 'завтра' in q:
+                df = df[pd.to_datetime(df['Дата']).dt.date == now + timedelta(days=1)]
+            elif 'сегодня' in q:
+                df = df[pd.to_datetime(df['Дата']).dt.date == now]
+            elif 'недел' in q:
+                limit = now + timedelta(days=7)
+                df = df[(pd.to_datetime(df['Дата']) >= pd.Timestamp(now)) & (pd.to_datetime(df['Дата']) < pd.Timestamp(limit))]
+            st.session_state.pixel_schedule_view = df
+            if df.empty:
+                return 'На выбранный день занятий нет. Ниже можно открыть полный план в разделе «Расписание».'
+            total = float(df['Часов'].sum())
+            suffix = ' Нажми кнопку скачивания ниже.' if wants_export else ' План показан ниже.'
+            warning = ' Есть нераспределённые часы — проверь предупреждения во вкладке «Расписание».' if missing or details.get('unplanned_hours',0) > 0 else ''
+            return f'Вот твой реальный учебный план: {len(df)} строк, {total:g} ч.{suffix}{warning}'
+        if not items:
+            return 'Пока нет невыполненных заданий. Добавь первое во вкладке «Мои задания».'
+        if 'прогресс' in q:
+            all_tasks = st.session_state.tasks
+            completed = sum(bool(t.get('done')) for t in all_tasks)
+            return f'Выполнено {completed} из {len(all_tasks)} заданий.'
+        lines = []
+        for t in items[:8]:
+            level = LEVEL[priority(t)]
+            lines.append(f"• {t['name']} ({t['subject']}): {level}, дедлайн {t['deadline']}, {t['hours']} ч, сложность {t['difficulty']}/5.")
+        if 'почему' in q or 'приоритет' in q:
+            intro = 'Приоритет определяет Random Forest по сроку, сложности и оценке часов. Вот реальные результаты для твоих заданий:'
+        else:
+            intro = 'Вот твои актуальные невыполненные задания по приоритету:'
+        return intro + '\n' + '\n'.join(lines)
+
+    st.caption('Попробуй: «Покажи расписание на завтра», «Какие срочные задания?», «Скачай расписание в Excel».')
     message = st.chat_input('Напиши Пиксель...')
     if message:
         st.session_state.arunaz_messages.append({'role': 'user', 'content': message})
-        if gemini_key:
+        direct_reply = pixel_readonly(message)
+        if direct_reply is not None:
+            reply = direct_reply
+        elif gemini_key:
             try:
                 action = understand_arunaz(st.session_state.arunaz_messages, gemini_key, date.today())
                 reply = str(action.get('reply') or 'Я тебя слушаю.')
@@ -483,6 +539,20 @@ elif page=='💬 Пиксель':
             reply = 'Gemini пока не подключён. Добавь GEMINI_API_KEY в Streamlit Secrets, чтобы мы могли общаться.'
         st.session_state.arunaz_messages.append({'role': 'assistant', 'content': reply})
         st.rerun()
+
+    if st.session_state.get('pixel_show_schedule') and 'pixel_schedule_view' in st.session_state:
+        shown = st.session_state.pixel_schedule_view
+        if not shown.empty:
+            st.markdown('**📅 Расписание из твоих данных**')
+            st.dataframe(shown, use_container_width=True, hide_index=True)
+            if st.session_state.get('pixel_export'):
+                st.download_button('📥 Скачать расписание в Excel', export_excel(shown),
+                    file_name='pixel_study_schedule.xlsx',
+                    mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    key='pixel_export_schedule')
+        if st.button('Скрыть расписание', key='pixel_hide_schedule'):
+            st.session_state.pixel_show_schedule = False
+            st.rerun()
 
     if 'arunaz_proposal' in st.session_state:
         limits = st.session_state.arunaz_proposal
