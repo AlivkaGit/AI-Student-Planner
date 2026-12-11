@@ -73,6 +73,24 @@ h2 { font-size: 1.45rem !important; } h3 { font-size: 1.12rem !important; }
 hr { border-color: #eae7f2 !important; }
 @media(max-width:900px){ .block-container{padding:1.5rem 1rem!important}.week-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important} }
 @media(max-width:600px){ .week-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}.pixel-face{display:none!important} }
+.dashboard-greeting{display:flex;align-items:center;justify-content:space-between;background:linear-gradient(105deg,#f1eaff 0%,#e9e0ff 75%,#e0d3ff 100%);padding:28px 32px;border:1px solid #e5dbfb;border-radius:19px;margin-bottom:16px}
+.dashboard-greeting h1{margin:5px 0 7px!important;font-size:2rem!important}
+.dashboard-greeting p{color:#6e6088;margin:0;font-size:.96rem}
+.eyebrow,.section-kicker{font-size:.73rem;letter-spacing:.12em;font-weight:800;color:#8a71bd}
+.greeting-icon{font-size:4rem;color:#8868dc;line-height:1}
+.section-kicker{margin:28px 0 12px}
+.date-strip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;margin:10px 0 26px}
+.date-tile{background:white;border:1px solid #eae7f2;border-radius:14px;padding:14px 8px;display:flex;flex-direction:column;align-items:center;gap:7px}
+.date-tile small{color:#817a96;font-size:.7rem;font-weight:700}
+.date-tile strong{font-size:1.4rem;color:#342b4d}
+.date-tile span{font-size:.76rem;color:#765f9c}
+.date-tile-today{background:#eee6ff;border-color:#bea9ef}
+.task-card{background:#fff;border:1px solid #ebe7f3;border-radius:14px;padding:17px 18px;margin-bottom:10px}
+.task-card-top{display:flex;justify-content:space-between;gap:12px;align-items:center}
+.task-card-top strong{font-size:.95rem;color:#342b4d}
+.task-card-top span{font-size:.76rem;color:#7259a5;background:#f1ebff;border-radius:20px;padding:5px 10px;white-space:nowrap}
+.task-card p{margin:8px 0 0;color:#817a96;font-size:.85rem}
+@media(max-width:700px){.date-strip{grid-template-columns:repeat(4,minmax(0,1fr))}.dashboard-greeting{padding:22px}.greeting-icon{display:none}}
 </style>""", unsafe_allow_html=True)
 
 def pixel_card(title, message, busy=False):
@@ -171,56 +189,73 @@ if 'home_target' in st.session_state:
 page=st.sidebar.radio('Навигация',['🏠 Главная','📚 Мои задания','🧠 AI-анализ','🗓️ Расписание','💬 Пиксель'],key='main_page')
 
 if page=='🏠 Главная':
-    pixel_card('Привет! Я Пиксель 👋', 'Что запланируем сегодня?')
-    c1,c2=st.columns(2)
-    if c1.button('＋ Новое задание',use_container_width=True,type='primary',key='home_add'):
+    from html import escape
+    st.markdown('<div class="dashboard-greeting"><div><span class="eyebrow">AI STUDENT PLANNER</span><h1>Мой учебный план ✨</h1><p>Задания, дедлайны и время на учёбу — в одном месте.</p></div><div class="greeting-icon">✦</div></div>',unsafe_allow_html=True)
+    c1,c2,c3=st.columns([1,1,1])
+    if c1.button('＋ Добавить задание',use_container_width=True,type='primary',key='home_add'):
         st.session_state.home_target='📚 Мои задания'
         st.rerun()
-    if c2.button('💬 Спросить Пикселя',use_container_width=True,key='home_pixel'):
+    if c2.button('📅 Расписание',use_container_width=True,key='home_schedule'):
+        st.session_state.home_target='🗓️ Расписание'
+        st.rerun()
+    if c3.button('✦ Спросить Пикселя',use_container_width=True,key='home_pixel'):
         st.session_state.home_target='💬 Пиксель'
         st.rerun()
     tasks=st.session_state.tasks
     done=sum(bool(t.get('done')) for t in tasks)
     total=len(tasks)
-    c1,c2,c3=st.columns(3)
-    c1.metric('Всего',total)
-    c2.metric('Готово',done)
-    c3.metric('Осталось',total-done)
-    st.progress(done/total if total else 0)
-    left,right=st.columns([3,2])
+    active=ranked()
+    study_hours=sum(float(t.get('hours',0)) for t in active)
+    st.markdown('<div class="section-kicker">ОБЗОР</div>',unsafe_allow_html=True)
+    m1,m2,m3,m4=st.columns(4)
+    m1.metric('Все задания',total)
+    m2.metric('Выполнено',done)
+    m3.metric('Осталось',total-done)
+    m4.metric('Учебная нагрузка',f'{study_hours:g} ч')
+    today=date.today()
+    preview=pd.DataFrame()
+    if active:
+        preview_end=today+timedelta(days=6)
+        preview,_,_=build_schedule(active,st.session_state.get('plan_hours',3),7,
+            prefer_weekends=st.session_state.get('plan_weekends',True),
+            allow_overload=False,return_details=True,start_date=today,end_date=preview_end,
+            blocked_dates=st.session_state.get('blocked_days',[]),
+            daily_limits=st.session_state.get('arunaz_limits',{}))
+    st.markdown('<div class="section-kicker">ЭТА НЕДЕЛЯ</div>',unsafe_allow_html=True)
+    strip=[]
+    day_hours=[]
+    for offset in range(7):
+        day=today+timedelta(days=offset)
+        entries=preview[preview['Дата']==day] if not preview.empty else pd.DataFrame()
+        hours=float(entries['Часов'].sum()) if not entries.empty else 0
+        blocked=day in st.session_state.get('blocked_days',[]) or st.session_state.get('arunaz_limits',{}).get(day.isoformat())==0
+        day_hours.append({'День':day.strftime('%a %d'),'Часы':round(hours,2)})
+        strip.append('<div class="date-tile '+('date-tile-today' if offset==0 else '')+'"><small>'+['ПН','ВТ','СР','ЧТ','ПТ','СБ','ВС'][day.weekday()]+'</small><strong>'+str(day.day)+'</strong><span>'+('Выходной' if blocked else f'{hours:g} ч')+'</span></div>')
+    st.markdown('<div class="date-strip">'+''.join(strip)+'</div>',unsafe_allow_html=True)
+    left,right=st.columns([1.45,1],gap='medium')
     with left:
-        st.subheader('Ближайшие задания')
-        upcoming=ranked()[:5]
-        if not upcoming:
-            st.info('Пока нет активных заданий.')
-        for t in upcoming:
-            remain=days_left(t)
-            timing='Просрочено' if remain<0 else 'Сегодня' if remain==0 else f'{remain} дн.'
-            st.markdown('<div class="home-task"><strong>'+html_escape(t['name'])+'</strong><div class="meta">'+html_escape(t['subject'])+' · '+timing+' · '+f"{float(t['hours']):g} ч"+'</div></div>',unsafe_allow_html=True)
+        st.subheader('Срочные задания')
+        if not active:
+            st.info('Нет активных заданий. Добавь первое задание.')
+        for t in active[:4]:
+            left_days=days_left(t)
+            marker='🔴' if left_days<=2 else '🟡' if left_days<=5 else '🟣'
+            label='Просрочено' if left_days<0 else 'Сегодня' if left_days==0 else f'Через {left_days} дн.'
+            st.markdown('<div class="task-card"><div class="task-card-top"><strong>'+marker+' '+escape(t['name'])+'</strong><span>'+escape(label)+'</span></div><p>'+escape(t['subject'])+' · '+f"{float(t['hours']):g} ч"+' · Сложность '+str(t['difficulty'])+'</p></div>',unsafe_allow_html=True)
+        if st.button('Все задания',key='home_all_tasks',use_container_width=True):
+            st.session_state.home_target='📚 Мои задания'
+            st.rerun()
     with right:
-        st.subheader('Неделя')
-        today=date.today()
-        active=ranked()
-        if active:
-            preview_end=today+timedelta(days=6)
-            preview,_,_=build_schedule(active,st.session_state.get('plan_hours',3),7,
-                prefer_weekends=st.session_state.get('plan_weekends',True),
-                allow_overload=False,return_details=True,start_date=today,end_date=preview_end,
-                blocked_dates=st.session_state.get('blocked_days',[]),
-                daily_limits=st.session_state.get('arunaz_limits',{}))
-        else:
-            preview=pd.DataFrame()
-        for offset in range(7):
-            day=today+timedelta(days=offset)
-            entries=preview[preview['Дата']==day] if not preview.empty else pd.DataFrame()
-            hours=float(entries['Часов'].sum()) if not entries.empty else 0
-            blocked=day in st.session_state.get('blocked_days',[]) or st.session_state.get('arunaz_limits',{}).get(day.isoformat())==0
-            marker='🔴' if blocked else '🟣' if hours>0 else '🟢'
-            st.markdown(f"{marker} **{day:%d.%m}** · {'Выходной' if blocked else f'{hours:g} ч'}")
-    if st.button('Открыть расписание',use_container_width=True,key='home_schedule'):
-        st.session_state.home_target='🗓️ Расписание'
-        st.rerun()
-
+        st.subheader('Нагрузка на неделю')
+        st.bar_chart(pd.DataFrame(day_hours).set_index('День'),color='#9475E8',height=245)
+        st.caption('Часы распределены по текущим ограничениям.')
+    st.markdown('<div class="section-kicker">ПРОГРЕСС</div>',unsafe_allow_html=True)
+    p1,p2=st.columns([1,3],gap='large')
+    with p1:
+        st.metric('Готово',f'{done/total*100:.0f}%' if total else '0%')
+    with p2:
+        st.write('Выполнение заданий')
+        st.progress(done/total if total else 0)
 
 elif page=='📚 Мои задания':
     st.title('Мои задания')
