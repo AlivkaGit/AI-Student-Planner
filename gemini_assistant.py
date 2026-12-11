@@ -1,9 +1,53 @@
 """Optional Gemini conversation for Pixel. No API key is stored in source control."""
 import json
+import time
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
-MODEL = "gemini-3.5-flash-lite"
+MODEL = "gemini-2.5-flash"
+FALLBACK_MODEL = "gemini-2.5-flash-lite"
+
+
+def _generate(payload, api_key, timeout=20):
+    """Shared transport with bounded retries and compatible fallback."""
+    last_error = "Gemini временно недоступен."
+    for model in (MODEL, FALLBACK_MODEL):
+        url = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent"
+        for attempt in range(2):
+            request = Request(url, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+                              headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+                              method="POST")
+            try:
+                with urlopen(request, timeout=timeout) as response:
+                    data = json.load(response)
+                candidates = data.get("candidates") or []
+                parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
+                answer = "".join(str(p.get("text", "")) for p in parts if isinstance(p, dict)).strip()
+                if answer:
+                    return answer
+                last_error = "Gemini не вернул ответ."
+                break
+            except HTTPError as exc:
+                status = exc.code
+                if status == 429:
+                    raise RuntimeError("Лимит Gemini API (429). Проверь Rate Limit в AI Studio.") from None
+                if status in (400, 404):
+                    last_error = "Модель " + model + " недоступна (" + str(status) + ")."
+                    break
+                if status in (500, 502, 503, 504):
+                    last_error = "Gemini временно перегружен (" + str(status) + ")."
+                    if attempt == 0:
+                        time.sleep(1.2)
+                        continue
+                    break
+                raise RuntimeError("Ошибка Gemini HTTP " + str(status) + ".") from None
+            except (URLError, TimeoutError):
+                last_error = "Нет связи с Gemini."
+                if attempt == 0:
+                    time.sleep(1)
+                    continue
+                break
+    raise RuntimeError(last_error)
 
 def ask_gemini(messages, api_key):
     """Return a helpful Russian reply, or raise a human-readable error."""
@@ -11,8 +55,8 @@ def ask_gemini(messages, api_key):
         raise ValueError("Ключ Gemini не настроен в Streamlit Secrets.")
     history = [
         {"role": "model" if item.get("role") == "assistant" else "user",
-         "parts": [{"text": str(item.get("content", ""))[:4000]}]}
-        for item in messages[-12:] if item.get("role") in ("assistant", "user")
+         "parts": [{"text": str(item.get("content", ""))[:1800]}]}
+        for item in messages[-8:] if item.get("role") in ("assistant", "user")
     ]
     payload = {
         "systemInstruction": {"parts": [{"text":
@@ -26,36 +70,7 @@ def ask_gemini(messages, api_key):
         "contents": history,
         "generationConfig": {"temperature": 0.5, "maxOutputTokens": 700},
     }
-    url = "https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent"
-    request = Request(url, data=json.dumps(payload).encode("utf-8"),
-                      headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
-                      method="POST")
-    try:
-        with urlopen(request, timeout=18) as response:
-            data = json.load(response)
-    except HTTPError as exc:
-        # Show the provider's diagnostic message, never request headers or credentials.
-        detail = ""
-        try:
-            error_data = json.loads(exc.read().decode("utf-8", errors="replace"))
-            detail = str(error_data.get("error", {}).get("message", ""))
-        except (ValueError, AttributeError, OSError):
-            detail = ""
-        # Keep diagnostics short and avoid exposing a credential echoed by a provider.
-        if api_key:
-            detail = detail.replace(api_key, "[скрыто]")
-        detail = detail[:500].replace("\\n", " ")
-        raise RuntimeError(
-            "Gemini HTTP " + str(exc.code) +
-            (": " + detail if detail else ". Проверь доступ к модели и настройки API.")
-        ) from None
-    except (URLError, TimeoutError) as exc:
-        raise RuntimeError("Не удалось связаться с Gemini. Попробуй позже.") from exc
-    parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
-    answer = "".join(part.get("text", "") for part in parts).strip()
-    if not answer:
-        raise RuntimeError("Gemini не вернул текстовый ответ.")
-    return answer
+    return _generate(payload, api_key, timeout=18)
 
 
 def understand_arunaz(messages, api_key, today):
@@ -63,8 +78,8 @@ def understand_arunaz(messages, api_key, today):
     if not api_key:
         raise ValueError("Gemini API key отсутствует.")
     history = [{"role": "model" if m.get("role") == "assistant" else "user",
-                "parts": [{"text": str(m.get("content", ""))[:2500]}]}
-               for m in messages[-16:] if m.get("role") in ("user", "assistant")]
+                "parts": [{"text": str(m.get("content", ""))[:1600]}]}
+               for m in messages[-10:] if m.get("role") in ("user", "assistant")]
     instruction = (
         "Ты Пиксель, живой, тёплый русскоязычный собеседник. Общайся свободно, естественно, "
         "не своди разговор к расписанию, не повторяй шаблоны. Сегодня " + str(today) + ". "
@@ -101,19 +116,7 @@ def understand_arunaz(messages, api_key, today):
         "generationConfig": {"temperature": 0.65, "maxOutputTokens": 1100,
                              "responseMimeType": "application/json"}
     }
-    url = "https://generativelanguage.googleapis.com/v1beta/models/" + MODEL + ":generateContent"
-    request = Request(url, data=json.dumps(payload).encode("utf-8"),
-                      headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
-                      method="POST")
-    try:
-        with urlopen(request, timeout=25) as response:
-            result = json.load(response)
-    except HTTPError as exc:
-        raise RuntimeError("Gemini HTTP " + str(exc.code) + ". Проверь доступ к модели.") from None
-    except (URLError, TimeoutError):
-        raise RuntimeError("Нет связи с Gemini.") from None
-    raw = "".join(p.get("text", "") for p in
-                  result.get("candidates", [{}])[0].get("content", {}).get("parts", []))
+    raw = _generate(payload, api_key, timeout=25)
     try:
         data = json.loads(raw)
     except (ValueError, TypeError):
