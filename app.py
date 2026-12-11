@@ -15,6 +15,21 @@ st.set_page_config(page_title='AI Student Planner 2.0', page_icon='🎓', layout
 DATA = Path(__file__).with_name('tasks.json')
 st.markdown("""<style>
 /* One light visual system. Streamlit widget colours come from config.toml. */
+/* Compact dashboard: show key information without scrolling at desktop heights. */
+.dashboard-greeting { padding: 15px 24px !important; min-height: 0 !important; margin-bottom: 10px !important; }
+.dashboard-greeting h1 { font-size: 1.45rem !important; margin: 4px 0 !important; }
+.dashboard-greeting p { margin: 0 !important; font-size: .82rem !important; }
+.dashboard-greeting .greeting-icon { font-size: 1.65rem !important; }
+.date-strip { margin: 6px 0 10px !important; gap: 7px !important; }
+.date-tile { min-height: 68px !important; padding: 7px 5px !important; }
+.date-tile strong { font-size: 1.15rem !important; }
+.date-tile small, .date-tile span { font-size: .7rem !important; }
+.task-card { padding: 9px 12px !important; margin-bottom: 7px !important; }
+.task-card p { margin: 3px 0 0 !important; }
+[data-testid="stMetric"] { padding: 11px 15px !important; }
+[data-testid="stMetricValue"] { font-size: 1.55rem !important; }
+.block-container { padding-top: 1.15rem !important; }
+
 :root { color-scheme: light; }
 html, body, .stApp, [data-testid="stAppViewContainer"] { background: #f6f7fc !important; color: #28243d !important; }
 [data-testid="stHeader"] { background: rgba(246,247,252,.95) !important; }
@@ -206,7 +221,6 @@ if page=='🏠 Главная':
     total=len(tasks)
     active=ranked()
     study_hours=sum(float(t.get('hours',0)) for t in active)
-    st.markdown('<div class="section-kicker">ОБЗОР</div>',unsafe_allow_html=True)
     m1,m2,m3,m4=st.columns(4)
     m1.metric('Все задания',total)
     m2.metric('Выполнено',done)
@@ -221,7 +235,6 @@ if page=='🏠 Главная':
             allow_overload=False,return_details=True,start_date=today,end_date=preview_end,
             blocked_dates=st.session_state.get('blocked_days',[]),
             daily_limits=st.session_state.get('arunaz_limits',{}))
-    st.markdown('<div class="section-kicker">ЭТА НЕДЕЛЯ</div>',unsafe_allow_html=True)
     strip=[]
     day_hours=[]
     for offset in range(7):
@@ -237,7 +250,7 @@ if page=='🏠 Главная':
         st.subheader('Срочные задания')
         if not active:
             st.info('Нет активных заданий. Добавь первое задание.')
-        for t in active[:4]:
+        for t in active[:2]:
             left_days=days_left(t)
             marker='🔴' if left_days<=2 else '🟡' if left_days<=5 else '🟣'
             label='Просрочено' if left_days<0 else 'Сегодня' if left_days==0 else f'Через {left_days} дн.'
@@ -247,15 +260,7 @@ if page=='🏠 Главная':
             st.rerun()
     with right:
         st.subheader('Нагрузка на неделю')
-        st.bar_chart(pd.DataFrame(day_hours).set_index('День'),color='#9475E8',height=245)
-        st.caption('Часы распределены по текущим ограничениям.')
-    st.markdown('<div class="section-kicker">ПРОГРЕСС</div>',unsafe_allow_html=True)
-    p1,p2=st.columns([1,3],gap='large')
-    with p1:
-        st.metric('Готово',f'{done/total*100:.0f}%' if total else '0%')
-    with p2:
-        st.write('Выполнение заданий')
-        st.progress(done/total if total else 0)
+        st.bar_chart(pd.DataFrame(day_hours).set_index('День'),color='#9475E8',height=165)
 
 elif page=='📚 Мои задания':
     st.title('Мои задания')
