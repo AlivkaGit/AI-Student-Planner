@@ -401,6 +401,9 @@ elif page=='💬 Пиксель':
     def pixel_readonly(text):
         import re
         q = text.lower().replace('ё', 'е')
+        # Requests to change availability must continue through Gemini's confirmation flow.
+        if re.search(r'перенес|перестав|измени|поменя|освобод|убери|поставь|сделай.*(?:минут|час)|не могу заниматься|не хочу заниматься', q):
+            return None
         wants_export = bool(re.search(r'эксел|excel|xlsx|скача|выгруз|экспорт', q))
         wants_schedule = bool(re.search(r'расписан|план на|заняти|что учить|учебн.*план', q))
         wants_tasks = bool(re.search(r'задан|дедлайн|срочн|приоритет|что делать|нагрузк|прогресс', q))
