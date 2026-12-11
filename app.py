@@ -92,6 +92,40 @@ st.markdown("""<style>
 .donut-legend span{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px}
 @media(max-width:530px){.donut-panel{flex-direction:column;gap:15px}.donut{width:150px;height:150px}.donut-center{width:94px;height:94px}}
 </style>""",unsafe_allow_html=True)
+# Clean interface: simple navigation, clear contrast, minimal decoration.
+st.markdown("""<style>
+.stApp{background:#101522!important;color:#eef2ff!important}
+[data-testid="stSidebar"]{background:#151b2b!important;border-right:1px solid #2d354a!important}
+.block-container{max-width:1150px!important;padding-top:1.4rem!important}
+h1{font-size:2rem!important;letter-spacing:-.025em}
+h2,h3{letter-spacing:-.015em}
+.stButton>button,div[data-testid="stDownloadButton"] button{border-radius:10px!important;box-shadow:none!important;transition:none!important;min-height:40px}
+.stButton>button[kind="primary"],div[data-testid="stDownloadButton"] button[kind="primary"]{background:#7456df!important;color:#fff!important;border:1px solid #7456df!important}
+div[data-testid="stMetric"],.home-stat,.home-panel,.donut-panel{background:#1b2336!important;border:1px solid #344057!important;border-radius:12px!important;box-shadow:none!important;transition:none!important}
+.home-stat:hover,.home-task:hover,[data-testid="stMetric"]:hover{transform:none!important;box-shadow:none!important}
+.home-task,.home-day-note,.home-calendar .day{background:#232d43!important;border:1px solid #344057!important;border-radius:9px!important}
+.home-stat .value{font-size:1.65rem!important}
+.pixel-hero{background:#1b2336!important;border:1px solid #344057!important;border-radius:14px!important;box-shadow:none!important;transition:none!important;padding:20px!important}
+.pixel-hero:hover{box-shadow:none!important}
+.pixel-hero h2{font-size:1.45rem!important}
+.pixel-face{width:80px!important;height:70px!important;border-width:5px!important;border-radius:22px!important;box-shadow:none!important}
+.pixel-face:before,.pixel-face:after{top:16px!important;width:12px!important;height:20px!important}
+.pixel-face:before{left:17px!important}.pixel-face:after{right:17px!important}
+.pixel-face .smile{left:28px!important;bottom:9px!important}
+[data-testid="stForm"]{background:#1b2336!important;border:1px solid #344057!important;border-radius:12px!important}
+[data-testid="stExpander"],[data-testid="stDataFrame"]{border:1px solid #344057!important;border-radius:10px!important}
+[data-testid="stSidebar"] [role="radiogroup"]{gap:5px!important}
+[data-testid="stSidebar"] [role="radiogroup"] label{min-height:43px!important;padding:9px 12px!important;border:1px solid transparent!important;border-radius:9px!important;background:transparent!important;font-size:.96rem!important;font-weight:500!important;box-shadow:none!important}
+[data-testid="stSidebar"] [role="radiogroup"] label:hover{background:#242d43!important}
+[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked){background:#352c5d!important;border-color:#6352a8!important;box-shadow:none!important}
+.week-grid{gap:7px!important;margin:12px 0!important}
+.week-day{min-height:115px!important;padding:10px!important;border-radius:10px!important;border:1px solid #344057!important;background:#1b2336!important}
+.week-item{border-radius:6px!important;font-size:.78rem!important;margin:5px 0!important;padding:6px!important;background:#3a315c!important}
+.week-item.review{background:#24425c!important}.week-item.rest{background:#24443d!important}.week-item.blocked{background:#583342!important}
+.donut-center{background:#1b2336!important}
+@media(max-width:650px){.block-container{padding:1rem!important}.pixel-hero{padding:14px!important}}
+</style>""",unsafe_allow_html=True)
+
 from html import escape as html_escape
 def week_view(df, view_key):
     if df.empty:
@@ -269,7 +303,7 @@ if page=='🏠 Главная':
             st.rerun()
 
 elif page=='📚 Мои задания':
-    st.title('📚 Мои задания')
+    st.title('Мои задания')
     st.caption('Добавляй задания и отмечай выполненные')
     with st.form('add',clear_on_submit=True):
         name=st.text_input('Название задания')
@@ -311,7 +345,7 @@ elif page=='📚 Мои задания':
                     save();st.rerun()
 
 elif page=='🧠 AI-анализ':
-    st.title('🧠 Анализ приоритетов')
+    st.title('AI-анализ')
     st.caption('⚡ Высокий · 🟡 Средний · 🟢 Низкий')
     tasks=ranked()
     if tasks:
@@ -375,7 +409,7 @@ elif page=='💬 Пиксель':
     from pixel_agent import interpret_pixel, validate_task_fields
     import re
     import uuid
-    st.title('💬 Пиксель — твой учебный помощник')
+    st.title('Пиксель')
     st.caption('Пиксель видит задания, приоритеты, настройки и расписание. Любые изменения — после подтверждения.')
     gemini_key = st.secrets.get('GEMINI_API_KEY', '')
     if 'arunaz_messages' not in st.session_state:
@@ -689,7 +723,7 @@ elif page=='💬 Пиксель':
             st.rerun()
 
 elif page=='🗓️ Расписание':
-    st.title('🗓️ Расписание')
+    st.title('Расписание')
     tasks=ranked()
     per_day=st.slider('⏱️ Часов в день',1,12,3,key='plan_hours')
     auto_horizon=st.checkbox('📅 До последнего дедлайна',value=True,key='plan_auto_horizon')
@@ -711,26 +745,59 @@ elif page=='🗓️ Расписание':
         with c2:
             end_date=st.date_input('По',value=max(start_date,default_end),min_value=start_date,key='plan_end')
         prefer_weekends=st.checkbox('🌿 Отдыхать по выходным',value=True,key='plan_weekends')
-    with st.expander('⛔ Недоступные дни',expanded=False):
-        def add_blocked_day():
-            chosen=st.session_state.get('blocked_choice')
-            if chosen is not None and chosen not in st.session_state.blocked_days:
-                st.session_state.blocked_days.append(chosen)
-                st.session_state.blocked_days.sort()
-        st.date_input('Выбери дату',value=None,min_value=start_date,max_value=end_date,
-            key='blocked_choice',on_change=add_blocked_day)
-        st.caption('Дата добавится автоматически. Занятий и повторений не будет.')
-        blocked_dates=[d for d in st.session_state.blocked_days if start_date <= d <= end_date]
-        st.session_state.blocked_days=blocked_dates
+    with st.expander('🚫 Свободные дни', expanded=False):
+        with st.form('schedule_block_range'):
+            st.caption('Выбери один день или период без учёбы.')
+            bc1, bc2 = st.columns(2)
+            block_start = bc1.date_input('С', value=start_date, min_value=start_date, max_value=end_date, key='block_start')
+            block_end = bc2.date_input('По', value=start_date, min_value=start_date, max_value=end_date, key='block_end')
+            if st.form_submit_button('➕ Освободить дни', type='primary'):
+                if block_end < block_start:
+                    st.error('Конец периода раньше начала.')
+                else:
+                    current = set(st.session_state.blocked_days)
+                    for i in range((block_end-block_start).days+1):
+                        current.add(block_start+timedelta(days=i))
+                    st.session_state.blocked_days = sorted(current)
+                    save()
+                    st.rerun()
+        blocked_dates = sorted(d for d in st.session_state.blocked_days if start_date <= d <= end_date)
         if blocked_dates:
-            st.caption('Выбрано: '+', '.join(d.strftime('%d.%m') for d in blocked_dates))
-            remove_day=st.selectbox('Убрать дату',options=[None]+blocked_dates,
-                format_func=lambda d: 'Выбери дату' if d is None else d.strftime('%d.%m'))
-            if st.button('➖ Удалить',disabled=remove_day is None):
+            st.caption('Без учёбы: '+', '.join(d.strftime('%d.%m') for d in blocked_dates))
+            remove_day = st.selectbox('Вернуть учебный день', options=blocked_dates,
+                format_func=lambda d: d.strftime('%d.%m'), key='schedule_unblock')
+            c_remove, c_clear = st.columns(2)
+            if c_remove.button('Вернуть день', use_container_width=True):
                 st.session_state.blocked_days.remove(remove_day)
+                save()
                 st.rerun()
-            if st.button('🗑️ Очистить все даты'):
-                st.session_state.blocked_days=[]
+            if c_clear.button('Очистить все', use_container_width=True):
+                st.session_state.blocked_days = []
+                save()
+                st.rerun()
+    with st.expander('⏱️ Время по дням', expanded=False):
+        st.caption('Можно уменьшить или увеличить время в конкретный день. 0 часов = выходной.')
+        with st.form('schedule_day_limit'):
+            lc1, lc2 = st.columns(2)
+            limit_day = lc1.date_input('Дата', value=start_date, min_value=start_date, max_value=end_date, key='limit_day')
+            limit_hours = lc2.number_input('Часов', min_value=0., max_value=12., value=float(per_day), step=.5, key='limit_hours')
+            if st.form_submit_button('Сохранить время', type='primary'):
+                limits = dict(st.session_state.get('arunaz_limits', {}))
+                limits[limit_day.isoformat()] = float(limit_hours)
+                st.session_state.arunaz_limits = limits
+                save()
+                st.rerun()
+        active_limits = {k:v for k,v in st.session_state.get('arunaz_limits',{}).items()
+                         if len(str(k))==10 and start_date.isoformat()<=str(k)<=end_date.isoformat()}
+        if active_limits:
+            st.caption('Индивидуальные часы: '+', '.join(f"{date.fromisoformat(k):%d.%m} — {v:g} ч" for k,v in sorted(active_limits.items())))
+            remove_limit = st.selectbox('Сбросить ограничение', list(sorted(active_limits)),
+                format_func=lambda k: f"{date.fromisoformat(k):%d.%m} — {active_limits[k]:g} ч", key='schedule_limit_remove')
+            if st.button('Сбросить время'):
+                limits = dict(st.session_state.arunaz_limits)
+                limits.pop(remove_limit, None)
+                st.session_state.arunaz_limits = limits
+                save()
                 st.rerun()
     blocked_dates=[d for d in st.session_state.blocked_days if start_date <= d <= end_date]
     st.caption(f'📅 {start_date:%d.%m} – {end_date:%d.%m} · ⏱️ {per_day} ч/день · ⛔ {len(blocked_dates)} недоступных дней')
@@ -743,7 +810,7 @@ elif page=='🗓️ Расписание':
         smart, smart_missing, smart_info = build_schedule(
             tasks, per_day, horizon, prefer_weekends=prefer_weekends,
             allow_overload=True, return_details=True, start_date=start_date, end_date=end_date, blocked_dates=blocked_dates)
-        st.caption('Два режима · Excel для каждого')
+        st.caption('Мой режим учитывает твои ограничения. Оптимизированный может предложить больше часов.')
         tab1, tab2 = st.tabs(['👤 Мой режим', '🧠 Оптимизированный план'])
         for tab, df, missing, details, name, filename in [
             (tab1, regular, regular_missing, regular_info, 'Мой режим', 'study_plan_my_limit.xlsx'),
