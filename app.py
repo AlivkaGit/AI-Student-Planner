@@ -455,10 +455,12 @@ elif page=='💬 Пиксель':
         if re.search(r'удали.*задан', q): return 'delete_task'
         if re.search(r'измен.*задан|редакт.*задан|поменя.*дедлайн', q): return 'edit_task'
         if re.search(r'выполн.*задан|отмет.*готов', q): return 'complete_task'
+        if re.search(r'освобод|выходн.*день|не могу заниматься|поставь.*минут|поменя.*расписан|измен.*нагрузк', q): return 'set_availability'
         if re.search(r'скача|эксел|excel|xlsx|экспорт', q): return 'export'
         if re.search(r'расписан|план на|заняти', q): return 'schedule'
         if re.search(r'приоритет|срочн', q): return 'priority'
         if re.search(r'задан|дедлайн', q): return 'tasks'
+        if re.search(r'поменя.*часов в день|установи.*часов в день|измен.*настройк', q): return 'set_preferences'
         if re.search(r'настройк|сколько часов', q): return 'settings'
         if re.search(r'прогресс|обзор|что у меня', q): return 'overview'
         return 'chat'
@@ -483,7 +485,7 @@ elif page=='💬 Пиксель':
                 intent = obvious
             if intent in ('overview','tasks','schedule','priority','export','settings'):
                 reply = pixel_read_action(intent, action, question)
-            elif intent in ('create_task','edit_task','delete_task','complete_task','set_availability'):
+            elif intent in ('create_task','edit_task','delete_task','complete_task','set_availability','set_preferences'):
                 st.session_state.pixel_pending = action | {'intent':intent}
                 reply = 'Подготовил действие. Проверь данные ниже и подтверди. Пока ничего не изменено.'
             elif intent == 'cancel':
@@ -579,12 +581,37 @@ elif page=='💬 Пиксель':
                 st.session_state.pop('pixel_pending',None)
                 st.session_state.arunaz_messages.append({'role':'assistant','content':'Готово. Изменение применено.'})
                 st.rerun()
+        elif intent=='set_preferences':
+            with st.form('pixel_preferences_form'):
+                st.caption('Настройки планировщика — применятся только после подтверждения.')
+                f = pending_action.get('fields') or {}
+                hours = st.slider('Часов в день', 1, 12,
+                    max(1,min(12,int(f.get('hours_per_day') or st.session_state.get('plan_hours',3)))))
+                weekends = st.checkbox('По возможности оставлять выходные свободными',
+                    value=bool(f.get('prefer_weekends',st.session_state.get('plan_weekends',True))))
+                if st.form_submit_button('✅ Сохранить настройки', type='primary'):
+                    st.session_state.plan_hours = hours
+                    st.session_state.plan_weekends = weekends
+                    st.session_state.pop('pixel_pending',None)
+                    st.session_state.arunaz_messages.append({'role':'assistant','content':'Настройки изменены. Расписание будет пересчитано.'})
+                    st.rerun()
         elif intent=='set_availability':
             with st.form('pixel_availability_form'):
                 st.caption('0 минут = день без занятий. Ограничение учитывается при пересчёте расписания.')
                 try: selected_day = date.fromisoformat(str(pending_action.get('date')))
                 except (TypeError, ValueError): selected_day = date.today()
-                selected_day = st.date_input('Дата', value=max(selected_day,date.today()))
+                weekday_raw = (pending_action.get('fields') or {}).get('weekday')
+                weekdays = ['Понедельник','Вторник','Среда','Четверг','Пятница','Суббота','Воскресенье']
+                try: weekday_index = int(weekday_raw)
+                except (ValueError,TypeError): weekday_index = None
+                if weekday_index not in range(7): weekday_index = None
+                recurring = st.checkbox('Каждую неделю в этот день', value=weekday_index is not None)
+                if recurring:
+                    weekday_index = st.selectbox('День недели', list(range(7)),
+                        index=weekday_index if weekday_index is not None else date.today().weekday(),
+                        format_func=lambda i: weekdays[i])
+                else:
+                    selected_day = st.date_input('Дата', value=max(selected_day,date.today()))
                 raw_minutes = pending_action.get('minutes')
                 try: initial = int(float(raw_minutes)) if raw_minutes is not None else 60
                 except (TypeError, ValueError): initial = 60
@@ -592,14 +619,14 @@ elif page=='💬 Пиксель':
                 approved = st.form_submit_button('🔎 Проверить и применить', type='primary')
                 if approved:
                     limits = dict(st.session_state.get('arunaz_limits',{}))
-                    limits[selected_day.isoformat()] = minutes/60
+                    limits[str(weekday_index) if recurring else selected_day.isoformat()] = minutes/60
                     _, missing, details = pixel_schedule(limits)
                     if missing or details.get('unplanned_hours',0)>0.001:
                         st.error('Так не получится распределить все часы до дедлайнов. Увеличь доступное время или скорректируй задания.')
                     else:
                         st.session_state.arunaz_limits = limits
                         st.session_state.pop('pixel_pending',None)
-                        st.session_state.arunaz_messages.append({'role':'assistant','content':f'Готово! На {selected_day} установлено {minutes} минут. План пересчитан.'})
+                        st.session_state.arunaz_messages.append({'role':'assistant','content':f'Готово! Для {weekdays[weekday_index] if recurring else selected_day} установлено {minutes} минут. План пересчитан.'})
                         st.rerun()
         if st.button('❌ Отменить предложение', key='pixel_cancel_pending'):
             st.session_state.pop('pixel_pending',None)
