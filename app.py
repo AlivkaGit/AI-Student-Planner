@@ -328,7 +328,8 @@ elif page=='📚 Мои задания':
                         st.rerun()
 
 elif page=='🧠 AI-анализ':
-    st.title('AI-анализ')
+    st.title('🧠 AI-анализ')
+    st.caption('Приоритеты заданий')
     tasks=ranked()
     if not tasks:
         st.info('Добавь задание, чтобы увидеть анализ.')
@@ -340,7 +341,11 @@ elif page=='🧠 AI-анализ':
         c1.metric('Заданий',len(tasks))
         c2.metric('Срочных',high)
         c3.metric('Часов',f'{total_hours:g}')
-        st.subheader('Приоритеты')
+        a,b,c=st.columns(3)
+        a.metric('🔴 Высокий',sum(priority(t)==2 for t in tasks))
+        b.metric('🟡 Средний',sum(priority(t)==1 for t in tasks))
+        c.metric('🟢 Низкий',sum(priority(t)==0 for t in tasks))
+        st.subheader('Что делать первым?')
         for t in tasks[:8]:
             level=priority(t)
             marker=['🟢','🟡','🔴'][level]
@@ -349,22 +354,25 @@ elif page=='🧠 AI-анализ':
                 left.markdown(f"**{html_escape(t['name'])}**")
                 left.caption(f"{t['subject']} · {t['deadline']} · {float(t['hours']):g} ч")
                 right.markdown(marker+' '+LEVEL[level])
-        with st.expander('Посмотреть все'):
+        if st.button('📅 Открыть расписание',use_container_width=True,key='ai_go_schedule'):
+            st.session_state.home_target='🗓️ Расписание'
+            st.rerun()
+        with st.expander('📋 Все задания'):
             rows=[{'Задание':t['name'],'Предмет':t['subject'],'Дедлайн':t['deadline'],'Часы':t['hours'],'Приоритет':LEVEL[priority(t)]} for t in tasks]
             st.dataframe(pd.DataFrame(rows),use_container_width=True,hide_index=True)
-        with st.expander('Почему такой приоритет?'):
+        with st.expander('❔ Почему такой приоритет?'):
             selected_id=st.selectbox('Задание',[t['id'] for t in tasks],format_func=lambda i:next(t['name'] for t in tasks if t['id']==i))
             selected=next(t for t in tasks if t['id']==selected_id)
             predicted,confidence,reasons=explain(MODEL,features(selected),days_left(selected))
             st.metric('Приоритет',LEVEL[predicted])
             st.caption(f'Оценка модели: {confidence:.0%} · {reasons}')
-        with st.expander('Графики'):
+        with st.expander('📊 Графики'):
             by_subject={}
             for t in tasks:
                 by_subject[t['subject']]=by_subject.get(t['subject'],0)+float(t['hours'])
             st.bar_chart(pd.Series(by_subject,name='Часы'))
             st.bar_chart(pd.Series([sum(priority(t)==i for t in tasks) for i in range(3)],index=['Низкий','Средний','Высокий']))
-        with st.expander('Обучить AI'):
+        with st.expander('🎯 Изменить оценку AI'):
             st.caption('Random Forest · 120 деревьев · '+('Пользовательские оценки' if REAL_MODE else 'Демонстрационные данные'))
             chosen=st.selectbox('Задание для оценки',[t['id'] for t in tasks],format_func=lambda i:next(t['name'] for t in tasks if t['id']==i),key='ai_feedback_task')
             item=next(t for t in tasks if t['id']==chosen)
@@ -696,8 +704,9 @@ elif page=='💬 Пиксель':
 elif page=='🗓️ Расписание':
     st.title('Расписание')
     tasks=ranked()
-    per_day=st.slider('Часов в день',1,12,3,key='plan_hours')
-    auto_horizon=st.checkbox('До последнего дедлайна',value=True,key='plan_auto_horizon')
+    with st.expander('⚙️ Настроить план',expanded=False):
+        per_day=st.slider('Часов в день',1,12,3,key='plan_hours')
+        auto_horizon=st.checkbox('До последнего дедлайна',value=True,key='plan_auto_horizon')
     if auto_horizon and tasks:
         last_deadline=max(date.fromisoformat(t['deadline']) for t in tasks)
         horizon=max(1,min(365,(last_deadline-date.today()).days+1))
@@ -772,6 +781,16 @@ elif page=='🗓️ Расписание':
                 st.rerun()
     blocked_dates=[d for d in st.session_state.blocked_days if start_date <= d <= end_date]
     st.caption(f'{start_date:%d.%m} — {end_date:%d.%m}  ·  {per_day} ч/день  ·  {len(blocked_dates)} свободных дней')
+    quick1,quick2,quick3=st.columns(3)
+    if quick1.button('⏱ Изменить часы',use_container_width=True,key='schedule_hours_quick'):
+        st.session_state.schedule_help='Открой «Настроить план» выше и измени часы.'
+    if quick2.button('🌿 Выходной',use_container_width=True,key='schedule_rest_quick'):
+        st.session_state.schedule_help='Открой «Свободные дни» выше и выбери даты.'
+    if quick3.button('💬 Попросить Пикселя',use_container_width=True,key='schedule_pixel_quick'):
+        st.session_state.home_target='💬 Пиксель'
+        st.rerun()
+    if st.session_state.get('schedule_help'):
+        st.caption(st.session_state.pop('schedule_help'))
     if end_date < default_end:
         st.warning('Выбранный период короче планового. Часть заданий может не поместиться.')
     if tasks:
