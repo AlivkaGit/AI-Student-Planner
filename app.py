@@ -14,6 +14,26 @@ from gemini_assistant import ask_gemini, understand_arunaz
 st.set_page_config(page_title='AI Student Planner 2.0', page_icon='🎓', layout='wide')
 DATA = Path(__file__).with_name('tasks.json')
 st.markdown("""<style>
+
+/* Reference-inspired lavender hero banner, scoped to home page. */
+.study-hero{position:relative;overflow:hidden;padding:24px 26px 18px;border-radius:27px;background:linear-gradient(125deg,#f0e7ff 0%,#eae0ff 57%,#e8dcff 100%);border:1px solid #e5d8fc;color:#30214e;margin:0 0 14px;box-shadow:0 9px 28px rgba(105,73,158,.055)}
+.study-hero-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.study-hero-pill{display:inline-flex;padding:5px 13px;border:2px solid #9266dc;border-radius:999px;color:#8052cf;font-weight:800;font-size:.78rem;letter-spacing:.075em}
+.study-hero-spark{font-size:2.1rem;color:#8d61d8;line-height:1}
+.study-hero-main{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.study-hero-copy{max-width:670px;padding:17px 0 12px}
+.study-hero-copy h1{color:#30214e!important;font-size:clamp(2rem,3.7vw,3.25rem)!important;line-height:1.1!important;letter-spacing:-.055em!important;font-weight:850!important;margin:0 0 17px!important}
+.study-hero-copy p{font-size:clamp(.95rem,1.35vw,1.16rem);font-weight:560;line-height:1.55;color:#675a80;margin:0!important;max-width:600px}
+.study-hero-art{width:205px;min-width:155px;max-width:28%;filter:drop-shadow(0 13px 13px rgba(94,62,160,.13))}
+.study-hero-art svg{display:block;width:100%;height:auto}
+.study-hero-features{display:grid;grid-template-columns:1fr 1fr;gap:13px;margin-top:7px}
+.study-feature{background:#fff;border-radius:18px;padding:16px 19px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.study-feature-icon{font-size:1.75rem;line-height:1;color:#8657d6;margin-bottom:6px}
+.study-feature strong{font-size:1.22rem;color:#252037;line-height:1.2}
+.study-feature>span:last-child{font-size:.91rem;color:#80748e}
+.study-hero-footer{text-align:right;font-size:.82rem;letter-spacing:.02em;color:#8959d7;font-weight:850;margin-top:16px}
+@media(max-width:680px){.study-hero{padding:18px 17px 15px;border-radius:22px}.study-hero-copy{padding:18px 0 12px}.study-hero-copy h1{font-size:2rem!important}.study-hero-copy p{font-size:.92rem}.study-hero-art{min-width:85px;width:115px}.study-hero-features{gap:8px}.study-feature{padding:12px 11px;border-radius:13px}.study-feature strong{font-size:.95rem}.study-feature>span:last-child{font-size:.75rem}.study-hero-pill{font-size:.66rem;padding:4px 9px}}
+
 /* One light visual system. Streamlit widget colours come from config.toml. */
 /* Compact dashboard: show key information without scrolling at desktop heights. */
 .dashboard-greeting { padding: 22px 27px !important; min-height: 0 !important; margin-bottom: 10px !important; }
@@ -207,7 +227,34 @@ page=st.sidebar.radio('Навигация',['🏠 Главная','📚 Мои �
 
 if page=='🏠 Главная':
     from html import escape
-    st.markdown('<div class="dashboard-greeting"><div><span class="eyebrow">AI STUDENT PLANNER</span><h1>Мой учебный план ✨</h1><p>Задания, дедлайны и время на учёбу — в одном месте.</p></div><div class="greeting-icon">✦</div></div>',unsafe_allow_html=True)
+    st.markdown("""<section class="study-hero">
+      <div class="study-hero-top"><span class="study-hero-pill">AI STUDENT PLANNER</span><span class="study-hero-spark">✧</span></div>
+      <div class="study-hero-main"><div class="study-hero-copy">
+        <h1>Учись умнее.<br>Успевай больше.</h1>
+        <p>Твой персональный AI-помощник для планирования учёбы, заданий и дедлайнов.</p>
+      </div><div class="study-hero-art" aria-hidden="true">
+        <svg viewBox="0 0 210 185" xmlns="http://www.w3.org/2000/svg" fill="none">
+          <circle cx="105" cy="92" r="80" fill="#D9C7FF" opacity=".6"/>
+          <rect x="44" y="22" width="126" height="140" rx="22" fill="#fff" stroke="#B9A0EF" stroke-width="3" transform="rotate(9 107 92)"/>
+          <rect x="55" y="31" width="126" height="140" rx="20" fill="#F9F6FF" stroke="#8D67D7" stroke-width="3"/>
+          <rect x="80" y="20" width="76" height="22" rx="10" fill="#8D67D7"/>
+          <rect x="74" y="65" width="19" height="19" rx="5" fill="#E8DFFF" stroke="#9B76E2" stroke-width="2"/>
+          <path d="m79 74 5 5 9-12" stroke="#7C50D0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect x="103" y="71" width="54" height="7" rx="3.5" fill="#B6A0E8"/>
+          <rect x="74" y="100" width="19" height="19" rx="5" fill="#E8DFFF" stroke="#9B76E2" stroke-width="2"/>
+          <path d="m79 109 5 5 9-12" stroke="#7C50D0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <rect x="103" y="106" width="45" height="7" rx="3.5" fill="#B6A0E8"/>
+          <rect x="74" y="134" width="75" height="7" rx="3.5" fill="#DDD2F5"/>
+          <circle cx="165" cy="142" r="28" fill="#8457D6"/>
+          <path d="M153 144c8-3 12-8 13-17 3 10 8 14 17 17-10 2-15 7-17 17-2-10-7-15-13-17Z" fill="#fff"/>
+        </svg>
+      </div></div>
+      <div class="study-hero-features">
+        <div class="study-feature"><span class="study-feature-icon">▣</span><strong>Планирование</strong><span>Задачи и расписание</span></div>
+        <div class="study-feature"><span class="study-feature-icon">✧</span><strong>AI-помощник</strong><span>Умная организация</span></div>
+      </div>
+      <div class="study-hero-footer">YOUR STUDY JOURNEY ✦</div>
+    </section>""", unsafe_allow_html=True)
     c1,c2,c3=st.columns([1,1,1])
     if c1.button('＋ Добавить задание',use_container_width=True,type='primary',key='home_add'):
         st.session_state.home_target='📚 Мои задания'
