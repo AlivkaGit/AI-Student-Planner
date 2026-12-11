@@ -111,29 +111,58 @@ def interpret_pixel(messages, api_key, context):
                "contents": history,
                "generationConfig": {"temperature": 0.15, "maxOutputTokens": 1300,
                                     "responseMimeType": "application/json"}}
-    req = Request("https://generativelanguage.googleapis.com/v1beta/models/" +
-                  MODEL + ":generateContent",
-                  data=json.dumps(payload).encode("utf-8"),
-                  headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
-                  method="POST")
+    def request_model(model):
+        req = Request("https://generativelanguage.googleapis.com/v1beta/models/" +
+                      model + ":generateContent",
+                      data=json.dumps(payload).encode("utf-8"),
+                      headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+                      method="POST")
+        with urlopen(req, timeout=25) as response:
+            return json.load(response)
+
+    def available_models():
+        req = Request("https://generativelanguage.googleapis.com/v1beta/models?pageSize=100",
+                      headers={"x-goog-api-key": api_key})
+        with urlopen(req, timeout=15) as response:
+            models = json.load(response).get("models", [])
+        return [m["name"].split("/")[-1] for m in models
+                if "generateContent" in m.get("supportedGenerationMethods", [])]
+
     result = None
-    for attempt in range(3):
-        try:
-            with urlopen(req, timeout=25) as response:
-                result = json.load(response)
+    candidates = [MODEL]
+    last_error = None
+    for model in candidates:
+        for attempt in range(3):
+            try:
+                result = request_model(model)
+                break
+            except HTTPError as exc:
+                last_error = exc.code
+                if exc.code == 404:
+                    if len(candidates) == 1:
+                        try:
+                            names = available_models()
+                            alternatives = [m for m in names if "flash" in m.lower() and m != MODEL]
+                            candidates.extend(alternatives[:4])
+                        except (HTTPError, URLError, TimeoutError, ValueError):
+                            pass
+                    break
+                if exc.code in (429, 500, 502, 503, 504) and attempt < 2:
+                    time.sleep(1.5 * (attempt + 1))
+                    continue
+                if exc.code in (429, 500, 502, 503, 504):
+                    raise RuntimeError("Gemini временно перегружен. Попробуй через минуту.") from None
+                raise RuntimeError("Gemini HTTP " + str(exc.code) + ". Проверь API Key и доступ к модели.") from None
+            except (URLError, TimeoutError):
+                if attempt < 2:
+                    time.sleep(1.5 * (attempt + 1))
+                    continue
+                raise RuntimeError("Gemini временно недоступен.") from None
+        if result is not None:
             break
-        except HTTPError as exc:
-            if exc.code in (429, 500, 502, 503, 504) and attempt < 2:
-                time.sleep(1.5 * (attempt + 1))
-                continue
-            if exc.code in (429, 500, 502, 503, 504):
-                raise RuntimeError("Gemini временно перегружен. Попробуй через минуту.") from None
-            raise RuntimeError("Gemini HTTP " + str(exc.code) + ". Проверь API Key и доступ к модели.") from None
-        except (URLError, TimeoutError):
-            if attempt < 2:
-                time.sleep(1.5 * (attempt + 1))
-                continue
-            raise RuntimeError("Gemini временно недоступен.") from None
+    if result is None:
+        raise RuntimeError("Gemini HTTP " + str(last_error or "ошибка") +
+                           ". Ни одна доступная модель не ответила.") from None
     raw = "".join(part.get("text", "") for part in
                   result.get("candidates", [{}])[0].get("content", {}).get("parts", []))
     try:
