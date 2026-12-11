@@ -8,44 +8,66 @@ from datetime import date, timedelta
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
-MODEL = "gemini-2.5-flash-lite"
+MODEL = "gemini-2.5-flash"
 ALLOWED = {"chat", "overview", "tasks", "schedule", "priority", "export",
            "create_task", "edit_task", "delete_task", "complete_task",
            "set_availability", "settings", "set_preferences", "cancel", "confirm"}
 
 def remember_facts(memory, message):
-    """Keep explicitly supplied personal facts, locally per browser."""
+    """Store user-provided name locally, independently for each browser."""
     memory = dict(memory or {})
-    text = str(message).strip()
-    name = re.search(r"(?:меня зовут|мое имя|моё имя)\\s*[:—-]?\\s*([А-ЯЁа-яёA-Za-z]{2,35})", text, re.I)
-    if name:
-        memory["name"] = name.group(1).capitalize()
-    if re.search(r"(?:забудь|не запоминай|удали из памяти)\\s+(?:мое|моё|мое имя|имя|все|всё)", text, re.I):
+    message = str(message).strip()
+    if re.search(r"(?:забудь|удали из памяти|не запоминай)\s+(?:мо[её]\s+)?имя", message, re.I):
         memory.pop("name", None)
+        return memory
+    patterns = (
+        r"\bменя\s+зовут\s+([А-ЯЁа-яёA-Za-z]{2,35})\b",
+        r"\bменя\s+([А-ЯЁа-яёA-Za-z]{2,35})\s+зовут\b",
+        r"\bмо[её]\s+имя\s*[:—-]?\s*([А-ЯЁа-яёA-Za-z]{2,35})\b",
+        r"^\s*я\s+([А-ЯЁа-яёA-Za-z]{2,35})\s*$",
+    )
+    for pattern in patterns:
+        match = re.search(pattern, message, re.I)
+        if match:
+            memory["name"] = match.group(1).capitalize()
+            break
     return memory
 
 
 def local_answer(question, memory):
     q = question.strip().lower().replace("ё", "е")
-    if re.search(r"(?:как меня зовут|помнишь мое имя|скажи мое имя)", q):
+    if re.search(r"(?:как меня зовут|помнишь мое имя|скажи мое имя|знаешь мое имя)", q):
         return ("Тебя зовут " + memory["name"] + ".") if memory.get("name") else "Ты пока не называл мне своё имя."
-    if re.fullmatch(r"[\\d\\s+*/().,-]+", q) or re.search(r"^(?:сколько будет|посчитай|вычисли)\\s+[\\d\\s+*/().,-]+\\??$", q):
-        expression = re.sub(r"^(?:сколько будет|посчитай|вычисли)\\s+", "", q).rstrip("?").replace(",", ".")
-        try:
-            tree = ast.parse(expression, mode="eval")
-            ops = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
-                   ast.Div: operator.truediv, ast.USub: operator.neg, ast.UAdd: operator.pos}
-            def calc(node):
-                if isinstance(node, ast.Expression): return calc(node.body)
-                if isinstance(node, ast.Constant) and type(node.value) in (int, float): return node.value
-                if isinstance(node, ast.UnaryOp) and type(node.op) in ops: return ops[type(node.op)](calc(node.operand))
-                if isinstance(node, ast.BinOp) and type(node.op) in ops: return ops[type(node.op)](calc(node.left), calc(node.right))
-                raise ValueError("Недопустимое выражение")
-            value = calc(tree)
-            if abs(value) < 1e15:
-                return str(int(value) if float(value).is_integer() else round(value, 10))
-        except (SyntaxError, ValueError, ZeroDivisionError, OverflowError):
-            return None
+    # Recognize arithmetic in natural speech without relying on a particular example.
+    normalized = q.replace("×", "*").replace("÷", "/").replace("х", "*")
+    normalized = re.sub(r"^(?:сколько\s+будет|посчитай|вычисли|реши|сколько)\s*", "", normalized)
+    normalized = re.sub(r"\s*(?:скок|сколько|будет|равно|ответ|получится|получим|а)\s*\??\s*$", "", normalized)
+    expression = normalized.strip().rstrip("?").strip().replace(",", ".")
+    if not expression or len(expression) > 160 or not re.fullmatch(r"[\d\s+*/().-]+", expression):
+        return None
+    try:
+        tree = ast.parse(expression, mode="eval")
+        ops = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
+               ast.Div: operator.truediv, ast.USub: operator.neg, ast.UAdd: operator.pos}
+        def calc(node, depth=0):
+            if depth > 25:
+                raise ValueError("Слишком сложное выражение")
+            if isinstance(node, ast.Expression):
+                return calc(node.body, depth + 1)
+            if isinstance(node, ast.Constant) and type(node.value) in (int, float):
+                if abs(node.value) > 1e15:
+                    raise ValueError("Слишком большое число")
+                return node.value
+            if isinstance(node, ast.UnaryOp) and type(node.op) in ops:
+                return ops[type(node.op)](calc(node.operand, depth + 1))
+            if isinstance(node, ast.BinOp) and type(node.op) in ops:
+                return ops[type(node.op)](calc(node.left, depth + 1), calc(node.right, depth + 1))
+            raise ValueError("Недопустимое выражение")
+        value = calc(tree)
+        if abs(value) <= 1e15:
+            return str(int(value) if float(value).is_integer() else round(value, 10))
+    except (SyntaxError, ValueError, ZeroDivisionError, OverflowError, TypeError):
+        return None
     return None
 
 
