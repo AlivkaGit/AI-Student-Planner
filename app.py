@@ -14,65 +14,83 @@ from gemini_assistant import ask_gemini, understand_arunaz
 st.set_page_config(page_title='AI Student Planner 2.0', page_icon='🎓', layout='wide')
 DATA = Path(__file__).with_name('tasks.json')
 st.markdown("""<style>
-:root{color-scheme:light}
-html,body,[data-testid="stAppViewContainer"],.stApp{background:#faf8ff!important;color:#302747!important}
-[data-testid="stHeader"]{background:#faf8ff!important}
-[data-testid="stSidebar"]{background:#f0eafb!important;border-right:1px solid #e1d8f2!important}
-[data-testid="stSidebar"] *{color:#493b65}
-[data-testid="stSidebar"] [role="radiogroup"]{gap:7px}
-[data-testid="stSidebar"] [role="radiogroup"] label{min-height:47px!important;padding:10px 14px!important;background:#fff!important;border:1px solid #e8def5!important;border-radius:12px!important;font-size:.95rem!important;font-weight:600!important;box-shadow:none!important}
-[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked){background:#e4d5ff!important;border-color:#a98be3!important}
-.block-container{max-width:1160px!important;padding-top:1.4rem!important;padding-bottom:3rem!important}
-h1,h2,h3,h4,p,span,label,[data-testid="stMarkdownContainer"]{color:#302747}
-h1{font-size:2rem!important;letter-spacing:-.035em;font-weight:750!important}
-h2{font-size:1.35rem!important}h3{font-size:1.12rem!important}
-[data-testid="stCaptionContainer"] *,small{color:#82748f!important}
-[data-testid="stMetric"],.home-stat,.home-panel,.donut-panel{background:#fff!important;border:1px solid #e7dff2!important;border-radius:15px!important;box-shadow:0 4px 18px #7962a20a!important;transition:none!important}
-[data-testid="stMetric"]{padding:14px!important}
-[data-testid="stMetricValue"]{color:#503f79!important}
-.home-stat:hover,.home-task:hover,[data-testid="stMetric"]:hover{transform:none!important;box-shadow:none!important}
-.home-stats{gap:10px!important}.home-stat{padding:17px!important}
-.home-stat .value{font-size:1.75rem!important;color:#513d80!important}
-.home-stat .caption{color:#7d718e!important}
-.home-panel{padding:18px!important}.home-panel h3{margin-bottom:12px!important}
-.home-task,.home-day-note{background:#f7f3ff!important;border:1px solid #e9def9!important;border-radius:10px!important}
-.home-task .meta{color:#81748d!important}
-.home-chip{background:#e5d9fa!important;color:#594282!important}
-.home-calendar .day{background:#f4effc!important;color:#56476b!important}
-.home-calendar .day.today{background:#d8c6fa!important;color:#432d70!important}
-.home-day-note b{color:#634ba0!important}
-.stButton>button,div[data-testid="stDownloadButton"] button{min-height:43px!important;border-radius:11px!important;background:#fff!important;color:#5c438a!important;border:1px solid #dacbf0!important;box-shadow:none!important;font-weight:650!important}
-.stButton>button:hover,div[data-testid="stDownloadButton"] button:hover{background:#f0e6ff!important;border-color:#bda5e7!important;color:#503677!important}
-.stButton>button[kind="primary"],div[data-testid="stDownloadButton"] button[kind="primary"],button[kind="primary"]{background:#8d6bd4!important;color:#fff!important;border:1px solid #8d6bd4!important}
-.stButton>button[kind="primary"]:hover{background:#7856c2!important;color:#fff!important}
-[data-testid="stForm"],[data-testid="stExpander"]{background:#fff!important;border:1px solid #e5dcf1!important;border-radius:13px!important;box-shadow:none!important}
-[data-testid="stDataFrame"]{border:1px solid #e5dcf1!important;border-radius:12px!important}
-[data-testid="stVerticalBlockBorderWrapper"]{border-color:#e5dcf1!important}
-[data-baseweb="input"]>div,[data-baseweb="select"]>div,[data-baseweb="textarea"]>div,input,textarea{background:#fff!important;color:#302747!important;border-color:#e1d5ee!important}
-[data-baseweb="tab-list"]{border-bottom:1px solid #e5dcf1!important}
-[data-baseweb="tab"]{color:#6d5b85!important}
-[data-baseweb="tab"][aria-selected="true"]{color:#6c4cad!important;border-bottom-color:#9673d9!important}
-[data-testid="stAlert"]{border-radius:12px!important}
-.pixel-hero{background:#eee5ff!important;border:1px solid #e0d0f6!important;border-radius:18px!important;padding:22px!important;box-shadow:none!important;transition:none!important}
-.pixel-hero:hover{box-shadow:none!important}
-.pixel-hero h2{font-size:1.5rem!important;color:#48316f!important}
-.pixel-hero p{color:#75618e!important}
-.pixel-face{background:#fbf9ff!important;border-color:#9c7ddc!important;box-shadow:none!important;width:90px!important;height:77px!important;border-width:5px!important;border-radius:25px!important}
-.pixel-face:before,.pixel-face:after{background:#a182e2!important;box-shadow:none!important;top:19px!important;width:13px!important;height:19px!important}
-.pixel-face:before{left:21px!important}.pixel-face:after{right:21px!important}
-.pixel-face .smile{left:33px!important;bottom:11px!important;border-color:#a182e2!important}
-.week-grid{gap:8px!important;margin:13px 0!important}
-.week-day{min-height:128px!important;padding:11px!important;border:1px solid #e4d9f3!important;border-radius:12px!important;background:#fff!important;color:#4a3c60!important}
-.week-item{border-radius:8px!important;background:#ece3ff!important;color:#4e367b!important;font-size:.78rem!important;padding:7px!important;margin:6px 0!important}
-.week-item.review{background:#e4f0ff!important;color:#3e6084!important}
-.week-item.rest{background:#e8f7ef!important;color:#347255!important}
-.week-item.blocked{background:#ffeaf0!important;color:#a64e6b!important}
-.donut-panel{padding:16px!important}.donut-center{background:#fff!important;color:#49366f!important}
-.donut-center small{color:#877b94!important}
-[data-testid="stChatMessage"]{background:#fff!important;border:1px solid #e8dff2!important;border-radius:13px!important}
-hr{border-color:#e7dff2!important}
-@media(max-width:900px){.home-layout{grid-template-columns:1fr!important}.home-stats{grid-template-columns:repeat(2,minmax(0,1fr))!important}.week-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important}}
-@media(max-width:550px){.week-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}.pixel-face{display:none!important}.block-container{padding:1rem!important}}
+/* One light visual system. Streamlit widget colours come from config.toml. */
+:root { color-scheme: light; }
+html, body, .stApp, [data-testid="stAppViewContainer"] { background: #f6f7fc !important; color: #28243d !important; }
+[data-testid="stHeader"] { background: rgba(246,247,252,.95) !important; }
+[data-testid="stSidebar"] { background: #fff !important; border-right: 1px solid #eceaf3 !important; }
+[data-testid="stSidebar"] [data-testid="stVerticalBlock"] { gap: .5rem !important; }
+[data-testid="stSidebar"] h1 { font-size: 1.35rem !important; color: #674ac0 !important; margin: 0 0 18px !important; }
+[data-testid="stSidebar"] [role="radiogroup"] { gap: 6px !important; }
+[data-testid="stSidebar"] [role="radiogroup"] label { width: 100%; border: 0 !important; border-radius: 11px !important; padding: 12px 14px !important; background: transparent !important; min-height: 46px !important; font-size: .94rem !important; font-weight: 550 !important; transition: background .16s ease; }
+[data-testid="stSidebar"] [role="radiogroup"] label:hover { background: #f4f0ff !important; }
+[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) { background: #eee7ff !important; color: #6245bc !important; font-weight: 750 !important; }
+[data-testid="stSidebar"] [role="radiogroup"] label [data-testid="stWidgetLabel"] { display: none; }
+[data-testid="stSidebar"] [role="radiogroup"] label [data-baseweb="radio"], [data-testid="stSidebar"] [role="radiogroup"] label [role="radio"] { display: none !important; }
+.block-container { max-width: 1240px !important; padding: 2rem 2.3rem 4rem !important; }
+h1, h2, h3, h4 { color: #29233e !important; letter-spacing: -.035em; }
+h1 { font-size: 2.05rem !important; font-weight: 800 !important; margin-bottom: 1.2rem !important; }
+h2 { font-size: 1.45rem !important; } h3 { font-size: 1.12rem !important; }
+[data-testid="stCaptionContainer"] { color: #79758c !important; }
+[data-testid="stMetric"], .home-panel, .donut-panel { background: #fff !important; border: 1px solid #eceaf3 !important; border-radius: 16px !important; box-shadow: 0 6px 24px rgba(58,42,105,.035) !important; }
+[data-testid="stMetric"] { padding: 18px 20px !important; }
+[data-testid="stMetricLabel"] { color: #77738b !important; font-size: .87rem !important; }
+[data-testid="stMetricValue"] { color: #332951 !important; font-weight: 750 !important; }
+.stButton > button, [data-testid="stDownloadButton"] button, [data-testid="stFormSubmitButton"] button { min-height: 43px !important; padding: 9px 18px !important; border-radius: 10px !important; background: #fff !important; border: 1px solid #e3dcef !important; color: #5b478e !important; box-shadow: none !important; font-weight: 650 !important; }
+.stButton > button:hover, [data-testid="stDownloadButton"] button:hover { background: #f5f0ff !important; border-color: #bba9e6 !important; color: #4b357f !important; }
+.stButton > button[kind="primary"], [data-testid="stDownloadButton"] button[kind="primary"], [data-testid="stFormSubmitButton"] button[kind="primary"] { background: #7958db !important; color: white !important; border-color: #7958db !important; }
+.stButton > button[kind="primary"]:hover { background: #6948c8 !important; color: white !important; }
+.stButton button p, [data-testid="stDownloadButton"] button p, [data-testid="stFormSubmitButton"] button p { color: inherit !important; }
+[data-testid="stAlert"] { border-radius: 12px !important; }
+[data-testid="stAlert"] p, [data-testid="stAlert"] span, [data-testid="stAlert"] div { color: #2d2940 !important; }
+[data-testid="stExpander"], [data-testid="stForm"] { background: #fff !important; border: 1px solid #eceaf3 !important; border-radius: 12px !important; }
+[data-testid="stExpander"] summary { padding: 7px 12px !important; font-weight: 600 !important; }
+[data-testid="stExpander"] summary:hover { color: #6d4bc8 !important; }
+[data-testid="stProgress"] [role="progressbar"] > div { background: #7958db !important; }
+[data-baseweb="input"] input, [data-baseweb="textarea"] textarea { color: #28243d !important; background: white !important; }
+[data-baseweb="tab"][aria-selected="true"] { color: #6d4bc8 !important; }
+[data-testid="stChatMessage"] { background: #fff !important; border: 1px solid #eceaf3 !important; border-radius: 14px !important; padding: 14px !important; }
+[data-testid="stChatInput"] { background: white !important; }
+[data-testid="stChatInput"] textarea { color: #28243d !important; -webkit-text-fill-color: #28243d !important; }
+[data-testid="stChatInput"] textarea::placeholder { color: #817b93 !important; }
+.pixel-hero { display: flex; justify-content: space-between; align-items: center; min-height: 142px; padding: 25px 30px; border: 1px solid #e5dcfb; border-radius: 18px; background: linear-gradient(115deg,#eee7ff,#f6f1ff 70%,#e9e0ff); margin-bottom: 18px; overflow: hidden; }
+.pixel-hero h2 { color: #3d2c67 !important; font-size: 1.5rem !important; margin: 0 0 7px !important; }
+.pixel-hero p { color: #6f618c !important; margin: 0 !important; }
+.pixel-face { display: flex; align-items: center; justify-content: center; width: 76px; height: 76px; border-radius: 23px; background: #fff; border: 3px solid #a58bdf; flex: 0 0 auto; position: relative; }
+.pixel-face::before, .pixel-face::after { content: ""; position: absolute; top: 24px; width: 10px; height: 13px; background: #7855c9; border-radius: 50%; }
+.pixel-face::before { left: 19px; } .pixel-face::after { right: 19px; }
+.pixel-face .smile { position: absolute; bottom: 15px; width: 23px; height: 11px; border-bottom: 3px solid #7855c9; border-radius: 0 0 50% 50%; }
+.home-task { background: #fff !important; border: 1px solid #eae7f2 !important; border-radius: 12px !important; padding: 15px 17px !important; margin-bottom: 10px !important; }
+.home-task strong { color: #332951 !important; }
+.home-task .meta { color: #79758b !important; margin-top: 5px; font-size: .85rem; }
+.week-grid { display: grid !important; grid-template-columns: repeat(7,minmax(0,1fr)) !important; gap: 9px !important; margin: 16px 0 !important; }
+.week-day { background: white !important; border: 1px solid #eae7f2 !important; border-radius: 12px !important; min-height: 132px !important; padding: 11px !important; color: #332951 !important; }
+.week-day b { color: #3c3154 !important; }
+.week-item { background: #eee7ff !important; border-radius: 8px !important; padding: 7px !important; font-size: .76rem !important; color: #59418c !important; margin-top: 7px !important; overflow-wrap: anywhere; }
+.week-item.review { background: #e9f2ff !important; color: #3c648f !important; }
+.week-item.rest { background: #e8f7ef !important; color: #347255 !important; }
+.week-item.blocked { background: #fff0f2 !important; color: #a64e6b !important; }
+hr { border-color: #eae7f2 !important; }
+@media(max-width:900px){ .block-container{padding:1.5rem 1rem!important}.week-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important} }
+@media(max-width:600px){ .week-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}.pixel-face{display:none!important} }
+.dashboard-greeting{display:flex;align-items:center;justify-content:space-between;background:linear-gradient(105deg,#f1eaff 0%,#e9e0ff 75%,#e0d3ff 100%);padding:28px 32px;border:1px solid #e5dbfb;border-radius:19px;margin-bottom:16px}
+.dashboard-greeting h1{margin:5px 0 7px!important;font-size:2rem!important}
+.dashboard-greeting p{color:#6e6088;margin:0;font-size:.96rem}
+.eyebrow,.section-kicker{font-size:.73rem;letter-spacing:.12em;font-weight:800;color:#8a71bd}
+.greeting-icon{font-size:4rem;color:#8868dc;line-height:1}
+.section-kicker{margin:28px 0 12px}
+.date-strip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;margin:10px 0 26px}
+.date-tile{background:white;border:1px solid #eae7f2;border-radius:14px;padding:14px 8px;display:flex;flex-direction:column;align-items:center;gap:7px}
+.date-tile small{color:#817a96;font-size:.7rem;font-weight:700}
+.date-tile strong{font-size:1.4rem;color:#342b4d}
+.date-tile span{font-size:.76rem;color:#765f9c}
+.date-tile-today{background:#eee6ff;border-color:#bea9ef}
+.task-card{background:#fff;border:1px solid #ebe7f3;border-radius:14px;padding:17px 18px;margin-bottom:10px}
+.task-card-top{display:flex;justify-content:space-between;gap:12px;align-items:center}
+.task-card-top strong{font-size:.95rem;color:#342b4d}
+.task-card-top span{font-size:.76rem;color:#7259a5;background:#f1ebff;border-radius:20px;padding:5px 10px;white-space:nowrap}
+.task-card p{margin:8px 0 0;color:#817a96;font-size:.85rem}
+@media(max-width:700px){.date-strip{grid-template-columns:repeat(4,minmax(0,1fr))}.dashboard-greeting{padding:22px}.greeting-icon{display:none}}
 </style>""", unsafe_allow_html=True)
 
 def pixel_card(title, message, busy=False):
@@ -171,56 +189,73 @@ if 'home_target' in st.session_state:
 page=st.sidebar.radio('Навигация',['🏠 Главная','📚 Мои задания','🧠 AI-анализ','🗓️ Расписание','💬 Пиксель'],key='main_page')
 
 if page=='🏠 Главная':
-    pixel_card('Привет! Я Пиксель 👋', 'Что запланируем сегодня?')
-    c1,c2=st.columns(2)
-    if c1.button('＋ Новое задание',use_container_width=True,type='primary',key='home_add'):
+    from html import escape
+    st.markdown('<div class="dashboard-greeting"><div><span class="eyebrow">AI STUDENT PLANNER</span><h1>Мой учебный план ✨</h1><p>Задания, дедлайны и время на учёбу — в одном месте.</p></div><div class="greeting-icon">✦</div></div>',unsafe_allow_html=True)
+    c1,c2,c3=st.columns([1,1,1])
+    if c1.button('＋ Добавить задание',use_container_width=True,type='primary',key='home_add'):
         st.session_state.home_target='📚 Мои задания'
         st.rerun()
-    if c2.button('💬 Спросить Пикселя',use_container_width=True,key='home_pixel'):
+    if c2.button('📅 Расписание',use_container_width=True,key='home_schedule'):
+        st.session_state.home_target='🗓️ Расписание'
+        st.rerun()
+    if c3.button('✦ Спросить Пикселя',use_container_width=True,key='home_pixel'):
         st.session_state.home_target='💬 Пиксель'
         st.rerun()
     tasks=st.session_state.tasks
     done=sum(bool(t.get('done')) for t in tasks)
     total=len(tasks)
-    c1,c2,c3=st.columns(3)
-    c1.metric('Всего',total)
-    c2.metric('Готово',done)
-    c3.metric('Осталось',total-done)
-    st.progress(done/total if total else 0)
-    left,right=st.columns([3,2])
+    active=ranked()
+    study_hours=sum(float(t.get('hours',0)) for t in active)
+    st.markdown('<div class="section-kicker">ОБЗОР</div>',unsafe_allow_html=True)
+    m1,m2,m3,m4=st.columns(4)
+    m1.metric('Все задания',total)
+    m2.metric('Выполнено',done)
+    m3.metric('Осталось',total-done)
+    m4.metric('Учебная нагрузка',f'{study_hours:g} ч')
+    today=date.today()
+    preview=pd.DataFrame()
+    if active:
+        preview_end=today+timedelta(days=6)
+        preview,_,_=build_schedule(active,st.session_state.get('plan_hours',3),7,
+            prefer_weekends=st.session_state.get('plan_weekends',True),
+            allow_overload=False,return_details=True,start_date=today,end_date=preview_end,
+            blocked_dates=st.session_state.get('blocked_days',[]),
+            daily_limits=st.session_state.get('arunaz_limits',{}))
+    st.markdown('<div class="section-kicker">ЭТА НЕДЕЛЯ</div>',unsafe_allow_html=True)
+    strip=[]
+    day_hours=[]
+    for offset in range(7):
+        day=today+timedelta(days=offset)
+        entries=preview[preview['Дата']==day] if not preview.empty else pd.DataFrame()
+        hours=float(entries['Часов'].sum()) if not entries.empty else 0
+        blocked=day in st.session_state.get('blocked_days',[]) or st.session_state.get('arunaz_limits',{}).get(day.isoformat())==0
+        day_hours.append({'День':day.strftime('%a %d'),'Часы':round(hours,2)})
+        strip.append('<div class="date-tile '+('date-tile-today' if offset==0 else '')+'"><small>'+['ПН','ВТ','СР','ЧТ','ПТ','СБ','ВС'][day.weekday()]+'</small><strong>'+str(day.day)+'</strong><span>'+('Выходной' if blocked else f'{hours:g} ч')+'</span></div>')
+    st.markdown('<div class="date-strip">'+''.join(strip)+'</div>',unsafe_allow_html=True)
+    left,right=st.columns([1.45,1],gap='medium')
     with left:
-        st.subheader('Ближайшие задания')
-        upcoming=ranked()[:5]
-        if not upcoming:
-            st.info('Пока нет активных заданий.')
-        for t in upcoming:
-            remain=days_left(t)
-            timing='Просрочено' if remain<0 else 'Сегодня' if remain==0 else f'{remain} дн.'
-            st.markdown('<div class="home-task"><strong>'+html_escape(t['name'])+'</strong><div class="meta">'+html_escape(t['subject'])+' · '+timing+' · '+f"{float(t['hours']):g} ч"+'</div></div>',unsafe_allow_html=True)
+        st.subheader('Срочные задания')
+        if not active:
+            st.info('Нет активных заданий. Добавь первое задание.')
+        for t in active[:4]:
+            left_days=days_left(t)
+            marker='🔴' if left_days<=2 else '🟡' if left_days<=5 else '🟣'
+            label='Просрочено' if left_days<0 else 'Сегодня' if left_days==0 else f'Через {left_days} дн.'
+            st.markdown('<div class="task-card"><div class="task-card-top"><strong>'+marker+' '+escape(t['name'])+'</strong><span>'+escape(label)+'</span></div><p>'+escape(t['subject'])+' · '+f"{float(t['hours']):g} ч"+' · Сложность '+str(t['difficulty'])+'</p></div>',unsafe_allow_html=True)
+        if st.button('Все задания',key='home_all_tasks',use_container_width=True):
+            st.session_state.home_target='📚 Мои задания'
+            st.rerun()
     with right:
-        st.subheader('Неделя')
-        today=date.today()
-        active=ranked()
-        if active:
-            preview_end=today+timedelta(days=6)
-            preview,_,_=build_schedule(active,st.session_state.get('plan_hours',3),7,
-                prefer_weekends=st.session_state.get('plan_weekends',True),
-                allow_overload=False,return_details=True,start_date=today,end_date=preview_end,
-                blocked_dates=st.session_state.get('blocked_days',[]),
-                daily_limits=st.session_state.get('arunaz_limits',{}))
-        else:
-            preview=pd.DataFrame()
-        for offset in range(7):
-            day=today+timedelta(days=offset)
-            entries=preview[preview['Дата']==day] if not preview.empty else pd.DataFrame()
-            hours=float(entries['Часов'].sum()) if not entries.empty else 0
-            blocked=day in st.session_state.get('blocked_days',[]) or st.session_state.get('arunaz_limits',{}).get(day.isoformat())==0
-            marker='🔴' if blocked else '🟣' if hours>0 else '🟢'
-            st.markdown(f"{marker} **{day:%d.%m}** · {'Выходной' if blocked else f'{hours:g} ч'}")
-    if st.button('Открыть расписание',use_container_width=True,key='home_schedule'):
-        st.session_state.home_target='🗓️ Расписание'
-        st.rerun()
-
+        st.subheader('Нагрузка на неделю')
+        st.bar_chart(pd.DataFrame(day_hours).set_index('День'),color='#9475E8',height=245)
+        st.caption('Часы распределены по текущим ограничениям.')
+    st.markdown('<div class="section-kicker">ПРОГРЕСС</div>',unsafe_allow_html=True)
+    p1,p2=st.columns([1,3],gap='large')
+    with p1:
+        st.metric('Готово',f'{done/total*100:.0f}%' if total else '0%')
+    with p2:
+        st.write('Выполнение заданий')
+        st.progress(done/total if total else 0)
 
 elif page=='📚 Мои задания':
     st.title('Мои задания')
