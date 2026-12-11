@@ -379,7 +379,7 @@ elif page=='💬 Пиксель':
     import re
     import uuid
     st.title('Пиксель')
-    st.caption('Пиксель видит задания, приоритеты, настройки и расписание. Любые изменения — после подтверждения.')
+    st.caption('Задания · расписание · вопросы')
     gemini_key = st.secrets.get('GEMINI_API_KEY', '')
     if 'arunaz_messages' not in st.session_state:
         st.session_state.arunaz_messages = [{'role':'assistant','content':'Привет! Я Пиксель. Могу показать план, объяснить приоритеты, добавить или изменить задания и освободить день.'}]
@@ -468,7 +468,7 @@ elif page=='💬 Пиксель':
         if re.search(r'прогресс|обзор|что у меня', q): return 'overview'
         return 'chat'
 
-    st.caption('Примеры: «Покажи расписание на завтра», «Добавь лабораторную по Python», «Перенеси дедлайн», «Отметь задание выполненным», «Освободи субботу», «Скачай Excel».')
+    st.caption('Например: «Покажи завтра» · «Добавь задание» · «Освободи выходные»')
     for m in st.session_state.arunaz_messages[-35:]:
         with st.chat_message(m['role']):
             st.write(m['content'])
@@ -694,8 +694,8 @@ elif page=='💬 Пиксель':
 elif page=='🗓️ Расписание':
     st.title('Расписание')
     tasks=ranked()
-    per_day=st.slider('⏱️ Часов в день',1,12,3,key='plan_hours')
-    auto_horizon=st.checkbox('📅 До последнего дедлайна',value=True,key='plan_auto_horizon')
+    per_day=st.slider('Часов в день',1,12,3,key='plan_hours')
+    auto_horizon=st.checkbox('До последнего дедлайна',value=True,key='plan_auto_horizon')
     if auto_horizon and tasks:
         last_deadline=max(date.fromisoformat(t['deadline']) for t in tasks)
         horizon=max(1,min(365,(last_deadline-date.today()).days+1))
@@ -703,18 +703,18 @@ elif page=='🗓️ Расписание':
         horizon=st.slider('📆 Дней в плане',1,365,14,key='plan_horizon')
     default_end=date.today()+timedelta(days=horizon-1)
     # A persisted date_input key otherwise keeps the old end date after a new task is added.
-    if auto_horizon and tasks:
+    if auto_horizon and tasks and st.session_state.get('plan_end') != max(st.session_state.get('plan_start',date.today()),default_end):
         st.session_state['plan_end']=max(st.session_state.get('plan_start',date.today()),default_end)
     if 'blocked_days' not in st.session_state:
         st.session_state.blocked_days=[]
-    with st.expander('⚙️ Даты и выходные',expanded=False):
+    with st.expander('Настройки',expanded=False):
         c1,c2=st.columns(2)
         with c1:
             start_date=st.date_input('С',value=date.today(),min_value=date.today(),key='plan_start')
         with c2:
             end_date=st.date_input('По',value=max(start_date,default_end),min_value=start_date,key='plan_end')
         prefer_weekends=st.checkbox('🌿 Отдыхать по выходным',value=True,key='plan_weekends')
-    with st.expander('🚫 Свободные дни', expanded=False):
+    with st.expander('Свободные дни', expanded=False):
         with st.form('schedule_block_range'):
             st.caption('Выбери один день или период без учёбы.')
             bc1, bc2 = st.columns(2)
@@ -744,7 +744,7 @@ elif page=='🗓️ Расписание':
                 st.session_state.blocked_days = []
                 save()
                 st.rerun()
-    with st.expander('⏱️ Время по дням', expanded=False):
+    with st.expander('Время по дням', expanded=False):
         st.caption('Можно уменьшить или увеличить время в конкретный день. 0 часов = выходной.')
         with st.form('schedule_day_limit'):
             lc1, lc2 = st.columns(2)
@@ -769,26 +769,27 @@ elif page=='🗓️ Расписание':
                 save()
                 st.rerun()
     blocked_dates=[d for d in st.session_state.blocked_days if start_date <= d <= end_date]
-    st.caption(f'📅 {start_date:%d.%m} – {end_date:%d.%m} · ⏱️ {per_day} ч/день · ⛔ {len(blocked_dates)} недоступных дней')
+    st.caption(f'{start_date:%d.%m} — {end_date:%d.%m}  ·  {per_day} ч/день  ·  {len(blocked_dates)} свободных дней')
     if end_date < default_end:
         st.warning('Выбранный период короче планового. Часть заданий может не поместиться.')
     if tasks:
+        horizon=max(horizon,(end_date-date.today()).days+1)
         regular, regular_missing, regular_info = build_schedule(
             tasks, per_day, horizon, prefer_weekends=prefer_weekends,
             allow_overload=False, return_details=True, start_date=start_date, end_date=end_date, blocked_dates=blocked_dates, daily_limits=st.session_state.get('arunaz_limits',{}))
         smart, smart_missing, smart_info = build_schedule(
             tasks, per_day, horizon, prefer_weekends=prefer_weekends,
             allow_overload=True, return_details=True, start_date=start_date, end_date=end_date, blocked_dates=blocked_dates)
-        st.caption('Мой режим учитывает твои ограничения. Оптимизированный может предложить больше часов.')
-        tab1, tab2 = st.tabs(['👤 Мой режим', '🧠 Оптимизированный план'])
+        st.caption('Выбери режим')
+        tab1, tab2 = st.tabs(['Мой режим', 'Оптимизированный'])
         for tab, df, missing, details, name, filename in [
             (tab1, regular, regular_missing, regular_info, 'Мой режим', 'study_plan_my_limit.xlsx'),
             (tab2, smart, smart_missing, smart_info, 'Оптимизированный план', 'study_plan_optimized.xlsx')
         ]:
             with tab:
                 c1,c2=st.columns(2)
-                c1.metric('В день', f"{details['daily_limit']:g} ч")
-                c2.metric('В плане', f"{df['Часов'].sum():.1f} ч")
+                c1.metric('Лимит', f"{details['daily_limit']:g} ч/день")
+                c2.metric('Запланировано', f"{df['Часов'].sum():.1f} ч")
                 if details['daily_limit'] > per_day:
                     st.warning(f"Оптимизированный вариант увеличивает дневной лимит с {per_day:g} до {details['daily_limit']:g} ч. Это рекомендация, а не обязательство.")
                 for message in details['warnings']:
@@ -796,16 +797,16 @@ elif page=='🗓️ Расписание':
                 if missing:
                     st.error(f"Не распределено {details['unplanned_hours']:g} ч основного изучения. Этот вариант частичный.")
                 week_view(df, filename)
-                with st.expander('📋 Подробная таблица и график'):
+                with st.expander('Таблица и график'):
                     st.dataframe(df, use_container_width=True, hide_index=True)
                     st.bar_chart(df.groupby('Дата')['Часов'].sum())
-                st.download_button(f'📥 Скачать: {name}', export_excel(df),
+                st.download_button('Скачать Excel', export_excel(df),
                     file_name=filename,
                     mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                     key=filename, type='primary')
     else:
         st.info('Добавь задания для создания расписания.')
-    st.caption('Расписание создаёт алгоритм с учётом дедлайнов и отдыха; Random Forest отдельно оценивает приоритеты задач.')
+
 
 
 # Persist the final state after all page actions, not the state from before them.
