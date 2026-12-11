@@ -483,6 +483,27 @@ elif page=='💬 Пиксель':
             obvious = fallback_intent(question)
             if obvious != 'chat' and intent == 'chat':
                 intent = obvious
+            if intent == 'set_availability':
+                # Explicit date ranges take precedence over Gemini's single-date extraction.
+                import re as _re
+                from calendar import monthrange as _monthrange
+                qrange = question.lower().replace('ё', 'е')
+                match = _re.search(r'с\\s+(\\d{1,2})(?:\\s+[а-я]+)?\\s+до\\s+(\\d{1,2})(?:\\s+([а-я]+))?', qrange)
+                if match:
+                    months = {'января':1,'февраля':2,'марта':3,'апреля':4,'мая':5,'июня':6,
+                              'июля':7,'августа':8,'сентября':9,'октября':10,'ноября':11,'декабря':12}
+                    month = months.get(match.group(3))
+                    if month is None:
+                        month = next((v for k,v in months.items() if k in qrange), date.today().month)
+                    year = date.today().year
+                    try:
+                        d1, d2 = date(year, month, int(match.group(1))), date(year, month, int(match.group(2)))
+                        if d2 >= d1:
+                            action['range_start'], action['range_end'] = d1.isoformat(), d2.isoformat()
+                    except ValueError:
+                        pass
+                if _re.search(r'не могу|никак|не получится|отдых|освобод|не буду', qrange) and action.get('minutes') is None:
+                    action['minutes'] = 0
             if intent in ('overview','tasks','schedule','priority','export','settings'):
                 reply = pixel_read_action(intent, action, question)
             elif intent in ('create_task','edit_task','delete_task','complete_task','set_availability','set_preferences'):
@@ -600,13 +621,28 @@ elif page=='💬 Пиксель':
                 st.caption('0 минут = день без занятий. Ограничение учитывается при пересчёте расписания.')
                 try: selected_day = date.fromisoformat(str(pending_action.get('date')))
                 except (TypeError, ValueError): selected_day = date.today()
+                range_start = pending_action.get('range_start')
+                range_end = pending_action.get('range_end')
+                has_range = bool(range_start and range_end)
+                if has_range:
+                    try:
+                        start_value = date.fromisoformat(range_start)
+                        end_value = date.fromisoformat(range_end)
+                    except ValueError:
+                        has_range = False
+                if has_range:
+                    st.info(f'Выбран период: {start_value:%d.%m.%Y} — {end_value:%d.%m.%Y} включительно.')
+                    start_value = st.date_input('С какого дня', value=start_value, key='pixel_range_start')
+                    end_value = st.date_input('По какой день (включительно)', value=end_value, key='pixel_range_end')
                 weekday_raw = (pending_action.get('fields') or {}).get('weekday')
                 weekdays = ['Понедельник','Вторник','Среда','Четверг','Пятница','Суббота','Воскресенье']
                 try: weekday_index = int(weekday_raw)
                 except (ValueError,TypeError): weekday_index = None
                 if weekday_index not in range(7): weekday_index = None
-                recurring = st.checkbox('Каждую неделю в этот день', value=weekday_index is not None)
-                if recurring:
+                recurring = st.checkbox('Каждую неделю в этот день', value=weekday_index is not None, disabled=has_range)
+                if has_range:
+                    pass
+                elif recurring:
                     weekday_index = st.selectbox('День недели', list(range(7)),
                         index=weekday_index if weekday_index is not None else date.today().weekday(),
                         format_func=lambda i: weekdays[i])
@@ -619,14 +655,21 @@ elif page=='💬 Пиксель':
                 approved = st.form_submit_button('🔎 Проверить и применить', type='primary')
                 if approved:
                     limits = dict(st.session_state.get('arunaz_limits',{}))
-                    limits[str(weekday_index) if recurring else selected_day.isoformat()] = minutes/60
+                    if has_range:
+                        if end_value < start_value or (end_value-start_value).days > 365:
+                            st.error('Проверь даты: конец периода должен быть не раньше начала, максимум 366 дней.')
+                            st.stop()
+                        for offset in range((end_value-start_value).days+1):
+                            limits[(start_value+timedelta(days=offset)).isoformat()] = minutes/60
+                    else:
+                        limits[str(weekday_index) if recurring else selected_day.isoformat()] = minutes/60
                     _, missing, details = pixel_schedule(limits)
                     if missing or details.get('unplanned_hours',0)>0.001:
                         st.error('Так не получится распределить все часы до дедлайнов. Увеличь доступное время или скорректируй задания.')
                     else:
                         st.session_state.arunaz_limits = limits
                         st.session_state.pop('pixel_pending',None)
-                        st.session_state.arunaz_messages.append({'role':'assistant','content':f'Готово! Для {weekdays[weekday_index] if recurring else selected_day} установлено {minutes} минут. План пересчитан.'})
+                        st.session_state.arunaz_messages.append({'role':'assistant','content':f'Готово! Для {str(start_value)+" — "+str(end_value) if has_range else (weekdays[weekday_index] if recurring else str(selected_day))} установлено {minutes} минут в день. План пересчитан.'})
                         st.rerun()
         if st.button('❌ Отменить предложение', key='pixel_cancel_pending'):
             st.session_state.pop('pixel_pending',None)
