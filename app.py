@@ -372,260 +372,237 @@ elif page=='🧠 AI-анализ':
     else: st.info('Добавь хотя бы одно невыполненное задание.')
 
 elif page=='💬 Пиксель':
-    st.title('💬 Пиксель — твой помощник')
-    st.caption('Можем просто поговорить или изменить учебный план. Изменения сохраняются только после подтверждения.')
+    from pixel_agent import interpret_pixel, validate_task_fields
+    import re
+    import uuid
+    st.title('💬 Пиксель — твой учебный помощник')
+    st.caption('Пиксель видит задания, приоритеты, настройки и расписание. Любые изменения — после подтверждения.')
     gemini_key = st.secrets.get('GEMINI_API_KEY', '')
     if 'arunaz_messages' not in st.session_state:
-        st.session_state.arunaz_messages = [
-            {'role': 'assistant', 'content': 'Привет! Как дела? Можем просто поболтать или разобраться с учёбой 🙂'}
-        ]
-    for m in st.session_state.arunaz_messages:
+        st.session_state.arunaz_messages = [{'role':'assistant','content':'Привет! Я Пиксель. Могу показать план, объяснить приоритеты, добавить или изменить задания и освободить день.'}]
+
+    def pixel_schedule(limits=None):
+        active = ranked()
+        if not active:
+            return None, [], {'warnings': [], 'unplanned_hours': 0}
+        today = date.today()
+        end = max(today, max(date.fromisoformat(t['deadline']) for t in active))
+        horizon = max(1, min(365, (end-today).days+1))
+        return build_schedule(active, st.session_state.get('plan_hours', 3), horizon,
+            prefer_weekends=st.session_state.get('plan_weekends', True),
+            return_details=True, blocked_dates=st.session_state.get('blocked_days', []),
+            daily_limits=limits if limits is not None else st.session_state.get('arunaz_limits', {}))
+
+    def pixel_context():
+        task_rows = []
+        for t in st.session_state.tasks:
+            label, confidence, reasons = explain(MODEL, features(t), days_left(t))
+            task_rows.append({**t, 'priority': LEVEL[label], 'confidence': round(float(confidence), 3),
+                              'priority_factors': str(reasons), 'days_left': days_left(t)})
+        return {'tasks': task_rows, 'today': date.today().isoformat(),
+                'total': len(task_rows), 'completed': sum(bool(t.get('done')) for t in task_rows),
+                'settings': {'hours_per_day': st.session_state.get('plan_hours', 3),
+                             'prefer_weekends': st.session_state.get('plan_weekends', True),
+                             'blocked_days': [str(d) for d in st.session_state.get('blocked_days', [])],
+                             'daily_limits': st.session_state.get('arunaz_limits', {})},
+                'available_pages': ['Главная','Мои задания','AI-анализ','Расписание','Пиксель']}
+
+    def pixel_read_action(intent, action, question):
+        tasks = ranked()
+        if intent == 'overview':
+            total = len(st.session_state.tasks)
+            done = sum(bool(t.get('done')) for t in st.session_state.tasks)
+            return f'В твоём планировщике {total} заданий, выполнено {done}, осталось {total-done}. Доступны пять вкладок: Главная, Мои задания, AI-анализ, Расписание и Пиксель.'
+        if intent == 'settings':
+            limits = st.session_state.get('arunaz_limits', {})
+            return f"Сейчас установлено {st.session_state.get('plan_hours', 3)} ч в день. Ограничения по дням: {limits or 'нет'}. Заблокированные даты: {st.session_state.get('blocked_days', []) or 'нет'}."
+        if intent in ('tasks', 'priority'):
+            if not tasks:
+                return 'Пока нет невыполненных заданий.'
+            rows = []
+            for t in tasks[:15]:
+                label, confidence, reasons = explain(MODEL, features(t), days_left(t))
+                line = f"• {t['name']} ({t['subject']}): {LEVEL[label]}, до {t['deadline']}, {t['hours']} ч"
+                if intent == 'priority':
+                    line += f'; оценка модели {confidence:.0%}, факторы: {reasons}'
+                rows.append(line)
+            return ('Приоритеты рассчитаны Random Forest по сроку, сложности и часам.\n' if intent=='priority' else 'Твои задания:\n') + '\n'.join(rows)
+        if intent in ('schedule', 'export'):
+            df, missing, details = pixel_schedule()
+            if df is None or df.empty:
+                return 'Пока нет заданий для построения расписания. Я могу добавить их по твоей просьбе.'
+            q = question.lower().replace('ё','е')
+            filtered = df
+            dates = pd.to_datetime(df['Дата']).dt.date
+            if 'завтра' in q:
+                filtered = df[dates == date.today()+timedelta(days=1)]
+            elif 'сегодня' in q:
+                filtered = df[dates == date.today()]
+            elif 'недел' in q:
+                filtered = df[(dates >= date.today()) & (dates < date.today()+timedelta(days=7))]
+            st.session_state.pixel_schedule_view = filtered
+            st.session_state.pixel_show_schedule = True
+            st.session_state.pixel_export = intent == 'export'
+            if filtered.empty:
+                return 'На выбранный день занятий нет. Полное расписание доступно во вкладке «Расписание».'
+            note = ' Есть нераспределённые часы — проверь предупреждения в расписании.' if missing or details.get('unplanned_hours',0) else ''
+            return f"Показываю учебный план: {len(filtered)} записей, {filtered['Часов'].sum():g} ч.{note}"
+        return action.get('reply') or 'Чем помочь с учебным планом?'
+
+    def fallback_intent(question):
+        q = question.lower().replace('ё','е')
+        if re.search(r'добав|созда.*задан|запиши.*задан', q): return 'create_task'
+        if re.search(r'удали.*задан', q): return 'delete_task'
+        if re.search(r'измен.*задан|редакт.*задан|поменя.*дедлайн', q): return 'edit_task'
+        if re.search(r'выполн.*задан|отмет.*готов', q): return 'complete_task'
+        if re.search(r'скача|эксел|excel|xlsx|экспорт', q): return 'export'
+        if re.search(r'расписан|план на|заняти', q): return 'schedule'
+        if re.search(r'приоритет|срочн', q): return 'priority'
+        if re.search(r'задан|дедлайн', q): return 'tasks'
+        if re.search(r'настройк|сколько часов', q): return 'settings'
+        if re.search(r'прогресс|обзор|что у меня', q): return 'overview'
+        return 'chat'
+
+    st.caption('Примеры: «Покажи расписание на завтра», «Добавь лабораторную по Python», «Перенеси дедлайн», «Отметь задание выполненным», «Освободи субботу», «Скачай Excel».')
+    for m in st.session_state.arunaz_messages[-35:]:
         with st.chat_message(m['role']):
             st.write(m['content'])
 
-    def schedule_feasibility(limits):
-        tasks = ranked()
-        if not tasks:
-            return None, [], {'warnings': [], 'unplanned_hours': 0}
-        today = date.today()
-        end = max(today, max(date.fromisoformat(t['deadline']) for t in tasks))
-        horizon = max(1, min(365, (end - today).days + 1))
-        return build_schedule(
-            tasks, st.session_state.get('plan_hours', 3), horizon,
-            prefer_weekends=st.session_state.get('plan_weekends', True),
-            return_details=True, blocked_dates=st.session_state.get('blocked_days', []),
-            daily_limits=limits)
-
-    # Read-only Pixel commands use the same live task state and scheduling engine as the site.
-    # No Gemini call is needed to inspect the user's own planner.
-    def pixel_readonly(text):
-        import re
-        q = text.lower().replace('ё', 'е')
-        # Requests to change availability must continue through Gemini's confirmation flow.
-        if re.search(r'перенес|перестав|измени|поменя|освобод|убери|поставь|сделай.*(?:минут|час)|не могу заниматься|не хочу заниматься', q):
-            return None
-        wants_export = bool(re.search(r'эксел|excel|xlsx|скача|выгруз|экспорт', q))
-        wants_schedule = bool(re.search(r'расписан|план на|заняти|что учить|учебн.*план', q))
-        wants_tasks = bool(re.search(r'задан|дедлайн|срочн|приоритет|что делать|нагрузк|прогресс', q))
-        if not (wants_export or wants_schedule or wants_tasks):
-            return None
-        items = ranked()
-        if wants_schedule or wants_export:
-            df, missing, details = schedule_feasibility(st.session_state.get('arunaz_limits', {}))
-            if df is None or df.empty:
-                st.session_state.pixel_show_schedule = False
-                return 'В расписании пока нет занятий. Добавь задания во вкладке «Мои задания».'
-            st.session_state.pixel_show_schedule = True
-            st.session_state.pixel_export = wants_export
-            now = date.today()
-            if 'завтра' in q:
-                df = df[pd.to_datetime(df['Дата']).dt.date == now + timedelta(days=1)]
-            elif 'сегодня' in q:
-                df = df[pd.to_datetime(df['Дата']).dt.date == now]
-            elif 'недел' in q:
-                limit = now + timedelta(days=7)
-                df = df[(pd.to_datetime(df['Дата']) >= pd.Timestamp(now)) & (pd.to_datetime(df['Дата']) < pd.Timestamp(limit))]
-            st.session_state.pixel_schedule_view = df
-            if df.empty:
-                return 'На выбранный день занятий нет. Ниже можно открыть полный план в разделе «Расписание».'
-            total = float(df['Часов'].sum())
-            suffix = ' Нажми кнопку скачивания ниже.' if wants_export else ' План показан ниже.'
-            warning = ' Есть нераспределённые часы — проверь предупреждения во вкладке «Расписание».' if missing or details.get('unplanned_hours',0) > 0 else ''
-            return f'Вот твой реальный учебный план: {len(df)} строк, {total:g} ч.{suffix}{warning}'
-        if not items:
-            return 'Пока нет невыполненных заданий. Добавь первое во вкладке «Мои задания».'
-        if 'прогресс' in q:
-            all_tasks = st.session_state.tasks
-            completed = sum(bool(t.get('done')) for t in all_tasks)
-            return f'Выполнено {completed} из {len(all_tasks)} заданий.'
-        lines = []
-        for t in items[:8]:
-            level = LEVEL[priority(t)]
-            lines.append(f"• {t['name']} ({t['subject']}): {level}, дедлайн {t['deadline']}, {t['hours']} ч, сложность {t['difficulty']}/5.")
-        if 'почему' in q or 'приоритет' in q:
-            intro = 'Приоритет определяет Random Forest по сроку, сложности и оценке часов. Вот реальные результаты для твоих заданий:'
-        else:
-            intro = 'Вот твои актуальные невыполненные задания по приоритету:'
-        return intro + '\n' + '\n'.join(lines)
-
-    # Pixel can create tasks safely, using the same fields and validation as the Tasks page.
-    # A draft is shown for explicit user approval before writing to browser storage.
-    import re
-    def pixel_task_request(text):
-        q = text.lower().replace('ё', 'е')
-        return bool(re.search(r'(?:добав|созда|запиши|новое).*задан|(?:добав|созда).*лаборатор|(?:можешь|можно).*добав', q))
-
-    if st.session_state.get('pixel_create_task'):
-        with st.form('pixel_new_task_form'):
-            st.markdown('**➕ Пиксель добавляет задание — проверь данные**')
-            pn = st.text_input('Название задания', key='pixel_new_name')
-            ps = st.text_input('Предмет', key='pixel_new_subject')
-            pc1, pc2 = st.columns(2)
-            pstart = pc1.date_input('Начало', value=date.today(), key='pixel_new_start')
-            pend = pc2.date_input('Дедлайн', value=date.today()+timedelta(days=7), key='pixel_new_deadline')
-            pdiff = st.slider('Сложность', 1, 5, 3, key='pixel_new_difficulty')
-            phours = st.number_input('Часов на выполнение', min_value=.5, max_value=100., value=3., step=.5, key='pixel_new_hours')
-            pc3, pc4 = st.columns(2)
-            approved = pc3.form_submit_button('✅ Подтвердить добавление', type='primary')
-            cancelled = pc4.form_submit_button('❌ Отмена')
-            if cancelled:
-                st.session_state.pixel_create_task = False
-                st.rerun()
-            if approved:
-                if not pn.strip() or not ps.strip():
-                    st.error('Укажи название и предмет.')
-                elif pstart > pend:
-                    st.error('Начало не может быть позже дедлайна.')
-                else:
-                    import uuid
-                    st.session_state.tasks.append(dict(id=str(uuid.uuid4()), name=pn.strip(),
-                        subject=ps.strip(), start_date=pstart.isoformat(), deadline=pend.isoformat(),
-                        difficulty=int(pdiff), hours=float(phours), done=False))
-                    save()
-                    st.session_state.pixel_create_task = False
-                    st.session_state.arunaz_messages.append({'role':'assistant','content':f'Добавил задание «{pn.strip()}» по предмету «{ps.strip()}». Теперь оно участвует в анализе и расписании.'})
-                    st.rerun()
-
-    st.caption('Попробуй: «Добавь задание», «Покажи расписание на завтра», «Какие срочные задания?», «Скачай расписание в Excel».')
-    message = st.chat_input('Напиши Пиксель...')
-    if message:
-        st.session_state.arunaz_messages.append({'role': 'user', 'content': message})
-        if pixel_task_request(message):
-            st.session_state.pixel_create_task = True
-            reply = 'Конечно! Заполни карточку задания ниже и подтверди добавление. После этого я учту его в расписании и AI-анализе.'
-        else:
-            reply = None
-        direct_reply = pixel_readonly(message) if reply is None else None
-        if reply is not None:
-            pass
-        elif direct_reply is not None:
-            reply = direct_reply
-        elif gemini_key:
-            try:
-                action = understand_arunaz(st.session_state.arunaz_messages, gemini_key, date.today())
-                reply = str(action.get('reply') or 'Я тебя слушаю.')
-                intent = str(action.get('intent') or 'chat')
-                if intent == 'cancel' and 'arunaz_proposal' in st.session_state:
-                    st.session_state.pop('arunaz_proposal', None)
-                    st.session_state.pop('arunaz_draft', None)
-                    reply = 'Хорошо, отменяем. Ничего не изменилось.'
-                elif intent == 'confirm' or action.get('confirm') is True:
-                    if 'arunaz_proposal' in st.session_state:
-                        _, missing, details = schedule_feasibility(st.session_state.arunaz_proposal)
-                        if missing or details['unplanned_hours'] > 0.001:
-                            reply = 'Пока не могу сохранить: часть заданий не помещается до дедлайнов. Выбери больше времени или другие даты.'
-                        else:
-                            st.session_state.arunaz_limits = st.session_state.pop('arunaz_proposal')
-                            st.session_state.pop('arunaz_draft', None)
-                            reply = 'Готово! Ограничения сохранены, расписание пересчитано. Посмотри раздел «Расписание».'
-                    else:
-                        reply = 'Пока нет предложенных изменений для подтверждения. Расскажи, что хочешь поменять.'
-                elif intent == 'schedule':
-                    dates = action.get('dates') if isinstance(action.get('dates'), list) else []
-                    weekdays = action.get('weekdays') if isinstance(action.get('weekdays'), list) else []
-                    keys = []
-                    for raw in dates:
-                        try:
-                            d = date.fromisoformat(str(raw))
-                            if d >= date.today():
-                                keys.append(d.isoformat())
-                        except (TypeError, ValueError):
-                            pass
-                    for raw in weekdays:
-                        try:
-                            d = int(raw)
-                            if 0 <= d <= 6:
-                                keys.append(str(d))
-                        except (TypeError, ValueError):
-                            pass
-                    # A deadline is a scheduling boundary, not a requested rest day.
-                    # Keep Gemini's language understanding, but validate dates against
-                    # the current request so a deadline cannot become a zero-hour day.
-                    import re
-                    current_text = message.lower().replace('ё', 'е')
-                    deadline_phrases = re.findall(
-                        r'(?:до\\s+(?:дедлайна\\s*)?|к\\s+(?:дедлайну\\s*)?|дедлайн\\s*)(\\d{1,2}(?:[./-]\\d{1,2})?(?:\\s+\\w+)?(?:\\s+\\d{4})?)',
-                        current_text)
-                    excluded_dates = set()
-                    for phrase in deadline_phrases:
-                        excluded_dates.update(parse_calendar_dates(phrase, date.today()))
-                    keys = [k for k in keys if k not in excluded_dates]
-                    draft = st.session_state.get('arunaz_draft', {})
-                    if not keys:
-                        keys = draft.get('keys', [])
-                    raw_minutes = action.get('minutes')
-                    minutes = None
-                    if raw_minutes is not None:
-                        try:
-                            minutes = float(raw_minutes)
-                        except (TypeError, ValueError):
-                            pass
-                    if keys and minutes is None:
-                        st.session_state.arunaz_draft = {'keys': keys}
-                    elif minutes is not None and not keys:
-                        reply += '\\n\\nНа какие даты или дни недели установить это ограничение?'
-                    elif keys and minutes is not None:
-                        if not 0 <= minutes <= 1440:
-                            reply = 'Укажи время от 0 до 1440 минут.'
-                        elif 0 < minutes <= 5 and not action.get('confirm'):
-                            st.session_state.arunaz_draft = {'keys': keys, 'minutes': minutes}
-                            reply = f'{minutes:g} минут — совсем немного. Может, лучше отдохнуть или выбрать 10 минут? Если хочешь именно {minutes:g}, скажи прямо, я учту.'
-                        else:
-                            limits = dict(st.session_state.get('arunaz_limits', {}))
-                            limits.update({k: minutes / 60 for k in keys})
-                            st.session_state.arunaz_proposal = limits
-                            st.session_state.pop('arunaz_draft', None)
-                            label = ', '.join(keys)
-                            reply = f'Предлагаю установить {minutes:g} мин в день на {label}. Ниже можно подтвердить изменение. До подтверждения ничего не меняется.'
-                # In ordinary conversation, no schedule state is created or modified.
-            except (RuntimeError, ValueError) as exc:
-                reply = 'Сейчас не могу связаться с Gemini: ' + str(exc)
-        else:
-            reply = 'Gemini пока не подключён. Добавь GEMINI_API_KEY в Streamlit Secrets, чтобы мы могли общаться.'
-        st.session_state.arunaz_messages.append({'role': 'assistant', 'content': reply})
+    question = st.chat_input('Спроси Пикселя или попроси изменить учебный план...')
+    if question:
+        st.session_state.arunaz_messages.append({'role':'user','content':question})
+        try:
+            if gemini_key:
+                action = interpret_pixel(st.session_state.arunaz_messages, gemini_key, pixel_context())
+            else:
+                action = {'intent':fallback_intent(question), 'reply':'', 'fields':{}}
+            intent = action.get('intent','chat')
+            # When Gemini misclassifies a clear request, the site-level command wins.
+            obvious = fallback_intent(question)
+            if obvious != 'chat' and intent == 'chat':
+                intent = obvious
+            if intent in ('overview','tasks','schedule','priority','export','settings'):
+                reply = pixel_read_action(intent, action, question)
+            elif intent in ('create_task','edit_task','delete_task','complete_task','set_availability'):
+                st.session_state.pixel_pending = action | {'intent':intent}
+                reply = 'Подготовил действие. Проверь данные ниже и подтверди. Пока ничего не изменено.'
+            elif intent == 'cancel':
+                st.session_state.pop('pixel_pending', None)
+                reply = 'Отменено. Данные не изменились.'
+            elif intent == 'confirm':
+                reply = 'Если есть предложенное изменение, нажми «Подтвердить» под карточкой — это защищает от случайных действий.'
+            else:
+                reply = action.get('reply') or ('Gemini не подключён. Для обычного разговора добавь ключ в Streamlit Secrets.' if not gemini_key else 'Я помогу с твоими заданиями.')
+        except (RuntimeError, ValueError, TypeError) as exc:
+            reply = 'Не удалось обработать запрос: ' + str(exc)
+        st.session_state.arunaz_messages.append({'role':'assistant','content':reply})
         st.rerun()
 
-    if st.session_state.get('pixel_show_schedule') and 'pixel_schedule_view' in st.session_state:
-        shown = st.session_state.pixel_schedule_view
-        if not shown.empty:
-            st.markdown('**📅 Расписание из твоих данных**')
+    if st.session_state.get('pixel_show_schedule'):
+        shown = st.session_state.get('pixel_schedule_view')
+        if shown is not None and not shown.empty:
+            st.markdown('**📅 Актуальное расписание**')
             st.dataframe(shown, use_container_width=True, hide_index=True)
             if st.session_state.get('pixel_export'):
-                st.download_button('📥 Скачать расписание в Excel', export_excel(shown),
-                    file_name='pixel_study_schedule.xlsx',
+                st.download_button('📥 Скачать Excel', export_excel(shown),
+                    file_name='pixel_schedule.xlsx',
                     mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                    key='pixel_export_schedule')
-        if st.button('Скрыть расписание', key='pixel_hide_schedule'):
+                    key='pixel_download')
+        if st.button('Скрыть расписание', key='pixel_hide'):
             st.session_state.pixel_show_schedule = False
             st.rerun()
 
-    if 'arunaz_proposal' in st.session_state:
-        limits = st.session_state.arunaz_proposal
-        _, missing, details = schedule_feasibility(limits)
-        st.markdown('**Предложение по нагрузке**')
-        active = st.session_state.get('arunaz_limits', {})
-        changed = {k: v for k, v in limits.items() if active.get(k) != v}
-        for k, v in sorted(changed.items()):
-            label = k if '-' in k else ['Понедельник','Вторник','Среда','Четверг','Пятница','Суббота','Воскресенье'][int(k)]
-            st.write(f'• {label}: {v * 60:g} мин')
-        if missing or details['unplanned_hours'] > 0.001:
-            st.warning(f"Сейчас не распределяется {details['unplanned_hours']:g} ч (включая возможные повторения). Изменения не применены. Можно освободить дополнительные часы в другие дни, сохранив выбранные выходные, или скорректировать учебный план.")
-        else:
-            st.caption('Остальная работа распределится на доступные дни с учётом дедлайнов.')
-        c1, c2 = st.columns(2)
-        if c1.button('✅ Применить', type='primary',
-                     disabled=bool(missing or details['unplanned_hours'] > 0.001), use_container_width=True):
-            st.session_state.arunaz_limits = st.session_state.pop('arunaz_proposal')
-            st.session_state.pop('arunaz_draft', None)
-            st.session_state.arunaz_messages.append({'role': 'assistant', 'content': 'Готово! Новые ограничения сохранены.'})
-            st.rerun()
-        if c2.button('❌ Отмена', use_container_width=True):
-            st.session_state.pop('arunaz_proposal', None)
-            st.session_state.pop('arunaz_draft', None)
-            st.rerun()
-    if st.session_state.get('arunaz_limits'):
-        if st.button('↩️ Сбросить ограничения'):
-            st.session_state.arunaz_limits = {}
+    pending_action = st.session_state.get('pixel_pending')
+    if pending_action:
+        intent = pending_action['intent']
+        fields = pending_action.get('fields') or {}
+        st.markdown('### 🔎 Подтверждение действия Пикселя')
+        tasks = st.session_state.tasks
+        target_id = pending_action.get('task_id')
+        target = next((t for t in tasks if t['id']==target_id), None)
+        if intent in ('edit_task','delete_task','complete_task'):
+            if not tasks:
+                st.warning('Заданий пока нет.')
+            else:
+                ids = [t['id'] for t in tasks]
+                selected_id = st.selectbox('Выбери задание', ids,
+                    index=ids.index(target_id) if target_id in ids else 0,
+                    format_func=lambda x: next((t['name']+' · '+t['subject'] for t in tasks if t['id']==x), x),
+                    key='pixel_target_id')
+                target = next(t for t in tasks if t['id']==selected_id)
+        if intent in ('create_task','edit_task') and (intent=='create_task' or target):
+            source = target if intent=='edit_task' else {}
+            with st.form('pixel_task_edit_form'):
+                st.caption('Пиксель предложил данные. Их можно поправить перед подтверждением.')
+                name = st.text_input('Название', value=str(fields.get('name') or source.get('name') or ''))
+                subject = st.text_input('Предмет', value=str(fields.get('subject') or source.get('subject') or ''))
+                start_default = fields.get('start_date') or source.get('start_date') or date.today().isoformat()
+                end_default = fields.get('deadline') or source.get('deadline') or (date.today()+timedelta(days=7)).isoformat()
+                try: start_default = date.fromisoformat(str(start_default))
+                except ValueError: start_default = date.today()
+                try: end_default = date.fromisoformat(str(end_default))
+                except ValueError: end_default = date.today()+timedelta(days=7)
+                c1,c2 = st.columns(2)
+                start = c1.date_input('Начало', value=start_default)
+                deadline = c2.date_input('Дедлайн', value=end_default)
+                difficulty = st.slider('Сложность', 1, 5, max(1,min(5,int(fields.get('difficulty') or source.get('difficulty') or 3))))
+                hours = st.number_input('Часы', .5, 100., value=max(.5,min(100.,float(fields.get('hours') or source.get('hours') or 3.))), step=.5)
+                done = st.checkbox('Выполнено', value=bool(fields.get('done', source.get('done',False))))
+                approved = st.form_submit_button('✅ Подтвердить и сохранить', type='primary')
+                if approved:
+                    try:
+                        validated = validate_task_fields({'name':name,'subject':subject,
+                            'start_date':start.isoformat(),'deadline':deadline.isoformat(),
+                            'difficulty':difficulty,'hours':hours,'done':done}, source)
+                        if intent=='create_task':
+                            validated['id'] = str(uuid.uuid4())
+                            st.session_state.tasks.append(validated)
+                        else:
+                            target.update(validated)
+                        save()
+                        st.session_state.pop('pixel_pending',None)
+                        st.session_state.arunaz_messages.append({'role':'assistant','content':'Готово! Задание сохранено. Анализ и расписание теперь учитывают изменения.'})
+                        st.rerun()
+                    except (ValueError, TypeError, KeyError) as exc:
+                        st.error('Проверь данные: '+str(exc))
+        elif intent in ('delete_task','complete_task') and target:
+            if intent=='delete_task':
+                st.warning(f"Удалить задание «{target['name']}»? Это действие нельзя отменить.")
+            else:
+                st.info(f"Изменить статус задания «{target['name']}»?")
+            if st.button('✅ Подтвердить действие', type='primary', key='pixel_task_confirm'):
+                if intent=='delete_task':
+                    st.session_state.tasks = [t for t in tasks if t['id']!=target['id']]
+                else:
+                    target['done'] = bool(fields.get('done', True))
+                save()
+                st.session_state.pop('pixel_pending',None)
+                st.session_state.arunaz_messages.append({'role':'assistant','content':'Готово. Изменение применено.'})
+                st.rerun()
+        elif intent=='set_availability':
+            with st.form('pixel_availability_form'):
+                st.caption('0 минут = день без занятий. Ограничение учитывается при пересчёте расписания.')
+                try: selected_day = date.fromisoformat(str(pending_action.get('date')))
+                except (TypeError, ValueError): selected_day = date.today()
+                selected_day = st.date_input('Дата', value=max(selected_day,date.today()))
+                raw_minutes = pending_action.get('minutes')
+                try: initial = int(float(raw_minutes)) if raw_minutes is not None else 60
+                except (TypeError, ValueError): initial = 60
+                minutes = st.number_input('Максимум минут в этот день', 0, 1440, value=max(0,min(1440,initial)), step=15)
+                approved = st.form_submit_button('🔎 Проверить и применить', type='primary')
+                if approved:
+                    limits = dict(st.session_state.get('arunaz_limits',{}))
+                    limits[selected_day.isoformat()] = minutes/60
+                    _, missing, details = pixel_schedule(limits)
+                    if missing or details.get('unplanned_hours',0)>0.001:
+                        st.error('Так не получится распределить все часы до дедлайнов. Увеличь доступное время или скорректируй задания.')
+                    else:
+                        st.session_state.arunaz_limits = limits
+                        st.session_state.pop('pixel_pending',None)
+                        st.session_state.arunaz_messages.append({'role':'assistant','content':f'Готово! На {selected_day} установлено {minutes} минут. План пересчитан.'})
+                        st.rerun()
+        if st.button('❌ Отменить предложение', key='pixel_cancel_pending'):
+            st.session_state.pop('pixel_pending',None)
             st.rerun()
 
 elif page=='🗓️ Расписание':
