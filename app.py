@@ -488,7 +488,7 @@ elif page=='💬 Пиксель':
                 import re as _re
                 from calendar import monthrange as _monthrange
                 qrange = question.lower().replace('ё', 'е')
-                match = _re.search(r'с\\s+(\\d{1,2})(?:\\s+[а-я]+)?\\s+до\\s+(\\d{1,2})(?:\\s+([а-я]+))?', qrange)
+                match = _re.search(r'с\s+(\d{1,2})(?:\s+[а-я]+)?\s+до\s+(\d{1,2})(?:\s+([а-я]+))?', qrange)
                 if match:
                     months = {'января':1,'февраля':2,'марта':3,'апреля':4,'мая':5,'июня':6,
                               'июля':7,'августа':8,'сентября':9,'октября':10,'ноября':11,'декабря':12}
@@ -502,6 +502,18 @@ elif page=='💬 Пиксель':
                             action['range_start'], action['range_end'] = d1.isoformat(), d2.isoformat()
                     except ValueError:
                         pass
+                previous = st.session_state.get('pixel_pending') or {}
+                if not action.get('range_start') and previous.get('intent') == 'set_availability':
+                    if _re.search(r'эти дни|этот период|те дни|как я сказал|как говорил|их|снова', qrange):
+                        for key in ('range_start','range_end'):
+                            if previous.get(key):
+                                action[key] = previous[key]
+                if action.get('range_start') and action.get('range_end'):
+                    st.session_state.pixel_last_range = (action['range_start'], action['range_end'])
+                elif _re.search(r'эти дни|этот период|те дни|как я сказал|как говорил', qrange):
+                    prior = st.session_state.get('pixel_last_range')
+                    if prior:
+                        action['range_start'], action['range_end'] = prior
                 if _re.search(r'не могу|никак|не получится|отдых|освобод|не буду', qrange) and action.get('minutes') is None:
                     action['minutes'] = 0
             if intent in ('overview','tasks','schedule','priority','export','settings'):
@@ -664,13 +676,14 @@ elif page=='💬 Пиксель':
                     else:
                         limits[str(weekday_index) if recurring else selected_day.isoformat()] = minutes/60
                     _, missing, details = pixel_schedule(limits)
+                    st.session_state.arunaz_limits = limits
+                    st.session_state.pop('pixel_pending',None)
+                    period_label = (str(start_value)+' — '+str(end_value)) if has_range else (weekdays[weekday_index] if recurring else str(selected_day))
+                    reply = f'Готово! Для {period_label} установлено {minutes} минут в день. Расписание пересчитано.'
                     if missing or details.get('unplanned_hours',0)>0.001:
-                        st.error('Так не получится распределить все часы до дедлайнов. Увеличь доступное время или скорректируй задания.')
-                    else:
-                        st.session_state.arunaz_limits = limits
-                        st.session_state.pop('pixel_pending',None)
-                        st.session_state.arunaz_messages.append({'role':'assistant','content':f'Готово! Для {str(start_value)+" — "+str(end_value) if has_range else (weekdays[weekday_index] if recurring else str(selected_day))} установлено {minutes} минут в день. План пересчитан.'})
-                        st.rerun()
+                        reply += ' Внимание: часть часов не помещается до дедлайнов. Ограничение всё равно сохранено; проверь предупреждения в расписании.'
+                    st.session_state.arunaz_messages.append({'role':'assistant','content':reply})
+                    st.rerun()
         if st.button('❌ Отменить предложение', key='pixel_cancel_pending'):
             st.session_state.pop('pixel_pending',None)
             st.rerun()
