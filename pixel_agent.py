@@ -1,20 +1,60 @@
 """Context-aware Pixel planner tools. AI proposes actions; Python validates and applies."""
 import json
+import re
+import ast
+import operator
+import time
 from datetime import date, timedelta
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 
-MODEL = "gemini-3.5-flash-lite"
+MODEL = "gemini-2.5-flash-lite"
 ALLOWED = {"chat", "overview", "tasks", "schedule", "priority", "export",
            "create_task", "edit_task", "delete_task", "complete_task",
            "set_availability", "settings", "set_preferences", "cancel", "confirm"}
+
+def remember_facts(memory, message):
+    """Keep explicitly supplied personal facts, locally per browser."""
+    memory = dict(memory or {})
+    text = str(message).strip()
+    name = re.search(r"(?:меня зовут|мое имя|моё имя)\\s*[:—-]?\\s*([А-ЯЁа-яёA-Za-z]{2,35})", text, re.I)
+    if name:
+        memory["name"] = name.group(1).capitalize()
+    if re.search(r"(?:забудь|не запоминай|удали из памяти)\\s+(?:мое|моё|мое имя|имя|все|всё)", text, re.I):
+        memory.pop("name", None)
+    return memory
+
+
+def local_answer(question, memory):
+    q = question.strip().lower().replace("ё", "е")
+    if re.search(r"(?:как меня зовут|помнишь мое имя|скажи мое имя)", q):
+        return ("Тебя зовут " + memory["name"] + ".") if memory.get("name") else "Ты пока не называл мне своё имя."
+    if re.fullmatch(r"[\\d\\s+*/().,-]+", q) or re.search(r"^(?:сколько будет|посчитай|вычисли)\\s+[\\d\\s+*/().,-]+\\??$", q):
+        expression = re.sub(r"^(?:сколько будет|посчитай|вычисли)\\s+", "", q).rstrip("?").replace(",", ".")
+        try:
+            tree = ast.parse(expression, mode="eval")
+            ops = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
+                   ast.Div: operator.truediv, ast.USub: operator.neg, ast.UAdd: operator.pos}
+            def calc(node):
+                if isinstance(node, ast.Expression): return calc(node.body)
+                if isinstance(node, ast.Constant) and type(node.value) in (int, float): return node.value
+                if isinstance(node, ast.UnaryOp) and type(node.op) in ops: return ops[type(node.op)](calc(node.operand))
+                if isinstance(node, ast.BinOp) and type(node.op) in ops: return ops[type(node.op)](calc(node.left), calc(node.right))
+                raise ValueError("Недопустимое выражение")
+            value = calc(tree)
+            if abs(value) < 1e15:
+                return str(int(value) if float(value).is_integer() else round(value, 10))
+        except (SyntaxError, ValueError, ZeroDivisionError, OverflowError):
+            return None
+    return None
+
 
 def interpret_pixel(messages, api_key, context):
     if not api_key:
         raise RuntimeError("Gemini API Key не настроен.")
     instruction = (
-        "Ты Пиксель, помощник AI Student Planner. У тебя есть данные сайта в CONTEXT. "
-        "Отвечай по-русски дружелюбно и точно. Не придумывай задачи или результаты. "
+        "Ты Пиксель, помощник AI Student Planner. У тебя есть данные сайта в CONTEXT и память пользователя в CONTEXT.memory. "
+        "Отвечай по-русски дружелюбно и точно на ЛЮБЫЕ вопросы, включая математику, общение и учебу. Не своди разговор к планированию. Не придумывай задачи или результаты. "
         "Возвращай только JSON с полями intent, reply, task_id, fields, date, minutes. "
         "intent один из: chat, overview, tasks, schedule, priority, export, create_task, "
         "edit_task, delete_task, complete_task, set_availability, settings, cancel, confirm. "
@@ -40,11 +80,11 @@ def interpret_pixel(messages, api_key, context):
         "Не заявляй, что что-то изменено, пока приложение не подтвердит. "
         "Не предлагай изменять код, дизайн, секреты или права доступа. "
         "СЕГОДНЯ: " + str(date.today()) + "\nCONTEXT:\n" +
-        json.dumps(context, ensure_ascii=False, default=str)[:16000]
+        json.dumps(context, ensure_ascii=False, default=str)[:22000]
     )
     history = [{"role": "model" if m.get("role") == "assistant" else "user",
                 "parts": [{"text": str(m.get("content", ""))[:2200]}]}
-               for m in messages[-12:] if m.get("role") in ("assistant", "user")]
+               for m in messages[-30:] if m.get("role") in ("assistant", "user")]
     payload = {"systemInstruction": {"parts": [{"text": instruction}]},
                "contents": history,
                "generationConfig": {"temperature": 0.15, "maxOutputTokens": 1300,
@@ -55,12 +95,24 @@ def interpret_pixel(messages, api_key, context):
                   headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
                   method="POST")
     try:
-        with urlopen(req, timeout=25) as response:
-            result = json.load(response)
-    except HTTPError as exc:
-        raise RuntimeError("Gemini HTTP " + str(exc.code) + ". Проверь API Key и модель.") from None
-    except (URLError, TimeoutError):
-        raise RuntimeError("Gemini временно недоступен.") from None
+        result = None
+        for attempt in range(3):
+            try:
+                with urlopen(req, timeout=25) as response:
+                    result = json.load(response)
+                break
+            except HTTPError as exc:
+                if exc.code in (429, 500, 502, 503, 504) and attempt < 2:
+                    time.sleep(1.5 * (attempt + 1))
+                    continue
+                if exc.code in (429, 500, 502, 503, 504):
+                    raise RuntimeError("Gemini временно перегружен. Попробуй через минуту.") from None
+                raise RuntimeError("Gemini HTTP " + str(exc.code) + ". Проверь API Key и доступ к модели.") from None
+            except (URLError, TimeoutError):
+                if attempt < 2:
+                    time.sleep(1.5 * (attempt + 1))
+                    continue
+                raise RuntimeError("Gemini временно недоступен.") from None
     raw = "".join(part.get("text", "") for part in
                   result.get("candidates", [{}])[0].get("content", {}).get("parts", []))
     try:
